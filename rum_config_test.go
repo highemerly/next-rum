@@ -59,3 +59,58 @@ func TestEveryServiceHasPathGroups(t *testing.T) {
 		}
 	}
 }
+
+// TestHandonPathGroups pins how Mastodon 5.0 URLs (handon.club) are grouped.
+// The web UI no longer lives under /web (that path only redirects), and the
+// advanced (multi-column) UI prefixes every route with /deck. Rules are matched
+// in order, so the profile sub-pages must come before "/@*/**" (status).
+func TestHandonPathGroups(t *testing.T) {
+	raw, err := os.ReadFile(assetPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Compile(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"/":                                  "home",
+		"/home":                              "home_tl",
+		"/deck":                              "home_tl",
+		"/deck/home":                         "home_tl",
+		"/notifications":                     "notifications",
+		"/deck/notifications/requests/1":     "notifications",
+		"/public/local":                      "public_tl",
+		"/conversations":                     "dm",
+		"/lists/123/edit":                    "list",
+		"/tags/handon":                       "tag",
+		"/deck/timelines/tag/handon":         "tag",
+		"/explore/tags":                      "explore",
+		"/search":                            "search",
+		"/publish":                           "compose",
+		"/@alice":                            "profile",
+		"/@alice@example.social":             "profile",
+		"/@alice/with_replies":               "profile",
+		"/@alice/tagged/handon":              "profile",
+		"/deck/@alice/media":                 "profile",
+		"/@alice/115612345678901234":         "status",
+		"/@alice/115612345678901234/reblogs": "status",
+		"/deck/@alice/115612345678901234":    "status",
+		"/statuses/115612345678901234":       "status",
+		"/bookmarks":                         "personal",
+		"/about":                             "about",
+		"/privacy-policy":                    "about",
+		"/web/home":                          "web_ui",
+		"/auth/sign_in":                      "auth",
+		"/settings/profile":                  "settings",
+		"/admin/dashboard":                   "admin",
+		"/getting-started":                   "other",
+	}
+	for _, svc := range []string{"handon", "handon-dev"} {
+		for path, want := range cases {
+			if got := c.ResolvePathGroup(svc, path); got != want {
+				t.Errorf("%s %s: got %q, want %q", svc, path, got, want)
+			}
+		}
+	}
+}
