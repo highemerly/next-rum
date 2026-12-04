@@ -42,6 +42,25 @@
           { "text": "device", "value": "device", "selected": false }
         ],
         "current": { "text": "path_group", "value": "path_group" }
+      },
+      {
+        "name": "country",
+        "label": "Country (logs only)",
+        "description": "Filters the raw beacon log panel at the bottom only. The metrics carry no country (it would multiply their cardinality), so the other panels ignore this. Web Vitals log lines carry no country either, so picking a country hides them.",
+        "type": "query",
+        "query": "label_values(rum_country_total{service=~\"$service\"}, country)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "loki",
+        "label": "Loki",
+        "type": "datasource",
+        "query": "loki",
+        "hide": 2
       }
     ]
   },
@@ -50,7 +69,7 @@
       "title": "LCP p75",
       "description": "Largest Contentful Paint, 75th percentile over the selected time range. Good < 2.5s, poor > 4s.",
       "type": "stat",
-      "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
+      "gridPos": { "h": 5, "w": 3, "x": 0, "y": 0 },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
@@ -80,7 +99,7 @@
       "title": "INP p75",
       "description": "Interaction to Next Paint. Good < 200ms, poor > 500ms.",
       "type": "stat",
-      "gridPos": { "h": 5, "w": 4, "x": 8, "y": 0 },
+      "gridPos": { "h": 5, "w": 3, "x": 3, "y": 0 },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
@@ -109,7 +128,7 @@
       "title": "CLS p75",
       "description": "Cumulative Layout Shift. Good < 0.1, poor > 0.25.",
       "type": "stat",
-      "gridPos": { "h": 5, "w": 4, "x": 12, "y": 0 },
+      "gridPos": { "h": 5, "w": 3, "x": 6, "y": 0 },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -138,7 +157,7 @@
       "title": "FCP p75",
       "description": "First Contentful Paint. Good < 1.8s, poor > 3s.",
       "type": "stat",
-      "gridPos": { "h": 5, "w": 4, "x": 16, "y": 0 },
+      "gridPos": { "h": 5, "w": 3, "x": 9, "y": 0 },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
@@ -167,7 +186,7 @@
       "title": "TTFB p75",
       "description": "Time to First Byte. Good < 800ms, poor > 1.8s.",
       "type": "stat",
-      "gridPos": { "h": 5, "w": 4, "x": 20, "y": 0 },
+      "gridPos": { "h": 5, "w": 3, "x": 12, "y": 0 },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
@@ -192,7 +211,45 @@
         { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_ttfb_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[$__range])))", "legendFormat": "TTFB p75", "instant": true }
       ]
     },
-
+    {
+      "title": "Web Vitals rating",
+      "description": "Share of reports rated good / needs improvement / poor over the selected time range. Thresholds: LCP 2.5 s / 4 s, INP 200 ms / 500 ms, CLS 0.1 / 0.25.",
+      "type": "barchart",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "custom": { "fillOpacity": 85, "lineWidth": 0 }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "good" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
+          { "matcher": { "id": "byName", "options": "needs-improvement" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
+          { "matcher": { "id": "byName", "options": "poor" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "normal",
+        "showValue": "never",
+        "barWidth": 0.7,
+        "groupWidth": 0.7,
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "right" },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        { "refId": "A", "expr": "sum by (rating)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range])) / ignoring (rating) group_left sum(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "B", "expr": "sum by (rating)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range])) / ignoring (rating) group_left sum(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "C", "expr": "sum by (rating)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range])) / ignoring (rating) group_left sum(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        { "id": "organize", "options": { "excludeByName": { "Time": true }, "renameByName": { "Value #A": "LCP", "Value #B": "INP", "Value #C": "CLS" } } },
+        { "id": "transpose", "options": {} }
+      ],
+      "gridPos": { "h": 5, "w": 9, "x": 15, "y": 0 }
+    },
     {
       "title": "LCP p75 over time",
       "description": "Per service. The 2.5s / 4s guides are the Google good / poor thresholds.",
@@ -236,13 +293,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "suffix: views/s",
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 8,
-            "pointSize": 8,
-            "showPoints": "auto",
-            "spanNulls": true
-          }
+          "custom": { "lineWidth": 2, "fillOpacity": 8, "pointSize": 8, "showPoints": "auto", "spanNulls": true }
         }
       },
       "options": {
@@ -253,45 +304,204 @@
         { "expr": "sum by (service)(rate({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\"}[$__rate_interval]))", "legendFormat": "{{service}}" }
       ]
     },
-
     {
       "type": "row",
-      "title": "Composition",
+      "title": "Web Vitals rating — by $breakdown",
       "collapsed": false,
       "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
       "panels": []
     },
     {
-      "title": "LCP rating share",
-      "description": "How many page views were a good experience. Derived from the LCP histogram's rating label — the share of good is the headline number in most RUM reports.",
-      "type": "piechart",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 15 },
+      "title": "Page views by $breakdown",
+      "description": "Page views over the selected time range, most viewed first, split by the \"Break down by\" picker. Includes browsers with Global Privacy Control, except when broken down by device (their page-view counter carries no device). The three rating panels to the right use the same rows in the same order.",
+      "type": "barchart",
+      "gridPos": { "h": 12, "w": 6, "x": 0, "y": 15 },
       "fieldConfig": {
-        "defaults": { "unit": "short", "color": { "mode": "palette-classic" } },
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "fixed", "fixedColor": "#5794f2" },
+          "custom": { "fillOpacity": 85, "lineWidth": 0 }
+        }
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "none",
+        "showValue": "auto",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelMaxLength": 18,
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "targets": [
+        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "sortBy", "options": { "sort": [{ "field": "Value", "desc": true }] } },
+        { "id": "organize", "options": { "excludeByName": { "Time": true }, "renameByName": { "Value": "page views" } } }
+      ]
+    },
+    {
+      "title": "LCP by $breakdown",
+      "description": "LCP reports over the selected time range, split into good (≤ 2.5 s), needs improvement (2.5–4 s) and poor (> 4 s). Bar length is the number of reports. Rows follow the \"Break down by\" picker, in the same order as the Page views panel on the left (most viewed first), so the bars line up across the row.",
+      "type": "barchart",
+      "gridPos": { "h": 12, "w": 6, "x": 6, "y": 15 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "fillOpacity": 85, "lineWidth": 0 }
+        },
         "overrides": [
-          { "matcher": { "id": "byName", "options": "good" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
-          { "matcher": { "id": "byName", "options": "needs-improvement" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
-          { "matcher": { "id": "byName", "options": "poor" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
+          { "matcher": { "id": "byName", "options": "≤ 2.5 s" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
+          { "matcher": { "id": "byName", "options": "2.5–4 s" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
+          { "matcher": { "id": "byName", "options": "> 4 s" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
         ]
       },
       "options": {
-        "reduceOptions": { "calcs": ["lastNotNull"], "values": false },
-        "pieType": "donut",
-        "displayLabels": ["name", "percent"],
-        "legend": { "showLegend": true, "displayMode": "list", "placement": "right", "values": ["value"] },
-        "tooltip": { "mode": "single" }
+        "orientation": "horizontal",
+        "stacking": "normal",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelMaxLength": 18,
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
       },
       "targets": [
-        { "expr": "sum by (rating)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{rating}}", "instant": true }
+        { "refId": "good", "expr": "sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"good\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "ni", "expr": "sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"needs-improvement\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "poor", "expr": "sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"poor\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        { "id": "sortBy", "options": { "sort": [{ "field": "Value #pv", "desc": true }] } },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value #pv": true }, "renameByName": { "Value #good": "≤ 2.5 s", "Value #ni": "2.5–4 s", "Value #poor": "> 4 s" } } }
       ]
+    },
+    {
+      "title": "INP by $breakdown",
+      "description": "INP reports over the selected time range, split into good (≤ 200 ms), needs improvement (200–500 ms) and poor (> 500 ms). Bar length is the number of reports. Rows follow the \"Break down by\" picker, in the same order as the Page views panel on the left (most viewed first), so the bars line up across the row. Only page views with an interaction report INP, so a row can be short or empty.",
+      "type": "barchart",
+      "gridPos": { "h": 12, "w": 6, "x": 12, "y": 15 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "fillOpacity": 85, "lineWidth": 0 }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "≤ 200 ms" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
+          { "matcher": { "id": "byName", "options": "200–500 ms" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
+          { "matcher": { "id": "byName", "options": "> 500 ms" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "normal",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelMaxLength": 18,
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        { "refId": "good", "expr": "sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"good\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "ni", "expr": "sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"needs-improvement\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "poor", "expr": "sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"poor\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        { "id": "sortBy", "options": { "sort": [{ "field": "Value #pv", "desc": true }] } },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value #pv": true }, "renameByName": { "Value #good": "≤ 200 ms", "Value #ni": "200–500 ms", "Value #poor": "> 500 ms" } } }
+      ]
+    },
+    {
+      "title": "CLS by $breakdown",
+      "description": "CLS reports over the selected time range, split into good (≤ 0.1), needs improvement (0.1–0.25) and poor (> 0.25). Bar length is the number of reports. Rows follow the \"Break down by\" picker, in the same order as the Page views panel on the left (most viewed first), so the bars line up across the row.",
+      "type": "barchart",
+      "gridPos": { "h": 12, "w": 6, "x": 18, "y": 15 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "fillOpacity": 85, "lineWidth": 0 }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "≤ 0.1" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
+          { "matcher": { "id": "byName", "options": "0.1–0.25" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
+          { "matcher": { "id": "byName", "options": "> 0.25" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "normal",
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelMaxLength": 18,
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        { "refId": "good", "expr": "sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"good\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "ni", "expr": "sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"needs-improvement\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "poor", "expr": "sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"poor\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        { "id": "sortBy", "options": { "sort": [{ "field": "Value #pv", "desc": true }] } },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value #pv": true }, "renameByName": { "Value #good": "≤ 0.1", "Value #ni": "0.1–0.25", "Value #poor": "> 0.25" } } }
+      ]
+    },
+    {
+      "title": "LCP p75 by $breakdown",
+      "description": "Largest Contentful Paint, 75th percentile over the selected time range, split by the \"Break down by\" picker. Worst first. Colored on the same good / poor thresholds as the tile at the top.",
+      "type": "bargauge",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 27 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "#0ca30c", "value": null },
+              { "color": "#fab219", "value": 2500 },
+              { "color": "#d03b3b", "value": 4000 }
+            ]
+          },
+          "min": 0
+        }
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "values": false },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      },
+      "targets": [
+        { "expr": "sort_desc(histogram_quantile(0.75, sum by ($breakdown, le) (increase(web_vitals_lcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))))", "legendFormat": "{{$breakdown}}", "instant": true }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Composition",
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 35 },
+      "panels": []
     },
     {
       "title": "Device share",
       "description": "Share of page views. Derived from UA-CH; tablets report as mobile in most browsers.",
       "type": "piechart",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 15 },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 36 },
       "fieldConfig": {
-        "defaults": { "unit": "short", "color": { "mode": "palette-classic" } },
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        },
         "overrides": [
           { "matcher": { "id": "byName", "options": "desktop" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#3987e5" } }] },
           { "matcher": { "id": "byName", "options": "mobile" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d95926" } }] },
@@ -311,38 +521,15 @@
       ]
     },
     {
-      "title": "Cache status share",
-      "description": "Cloudflare cache outcome per page load. Needs the Server-Timing Transform Rule on the service zone, otherwise everything reports as NONE.",
-      "type": "piechart",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 15 },
-      "fieldConfig": {
-        "defaults": { "unit": "short", "color": { "mode": "palette-classic" } },
-        "overrides": [
-          { "matcher": { "id": "byName", "options": "HIT" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#199e70" } }] },
-          { "matcher": { "id": "byName", "options": "MISS" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d95926" } }] },
-          { "matcher": { "id": "byName", "options": "DYNAMIC" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#3987e5" } }] },
-          { "matcher": { "id": "byName", "options": "EXPIRED" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#c98500" } }] },
-          { "matcher": { "id": "byName", "options": "NONE" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d55181" } }] }
-        ]
-      },
-      "options": {
-        "reduceOptions": { "calcs": ["lastNotNull"], "values": false },
-        "pieType": "donut",
-        "displayLabels": ["name", "percent"],
-        "legend": { "showLegend": true, "displayMode": "list", "placement": "right", "values": ["value"] },
-        "tooltip": { "mode": "single" }
-      },
-      "targets": [
-        { "expr": "sum by (status)(increase(rum_cf_cache_total{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{status}}", "instant": true }
-      ]
-    },
-    {
       "title": "Browser share",
       "description": "Share of page views in the selected window.",
       "type": "piechart",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 23 },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 36 },
       "fieldConfig": {
-        "defaults": { "unit": "short", "color": { "mode": "palette-classic" } },
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        },
         "overrides": [
           { "matcher": { "id": "byName", "options": "chrome" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#3987e5" } }] },
           { "matcher": { "id": "byName", "options": "safari" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d95926" } }] },
@@ -367,9 +554,12 @@
       "title": "OS share",
       "description": "Share of page views in the selected window.",
       "type": "piechart",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 23 },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 36 },
       "fieldConfig": {
-        "defaults": { "unit": "short", "color": { "mode": "palette-classic" } },
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        },
         "overrides": [
           { "matcher": { "id": "byName", "options": "windows" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#3987e5" } }] },
           { "matcher": { "id": "byName", "options": "macos" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d95926" } }] },
@@ -391,12 +581,44 @@
       ]
     },
     {
+      "title": "Cache status share",
+      "description": "Cloudflare cache outcome per page load. Needs the Server-Timing Transform Rule on the service zone, otherwise everything reports as NONE.",
+      "type": "piechart",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 44 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "HIT" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#199e70" } }] },
+          { "matcher": { "id": "byName", "options": "MISS" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d95926" } }] },
+          { "matcher": { "id": "byName", "options": "DYNAMIC" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#3987e5" } }] },
+          { "matcher": { "id": "byName", "options": "EXPIRED" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#c98500" } }] },
+          { "matcher": { "id": "byName", "options": "NONE" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d55181" } }] }
+        ]
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "values": false },
+        "pieType": "donut",
+        "displayLabels": ["name", "percent"],
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "right", "values": ["value"] },
+        "tooltip": { "mode": "single" }
+      },
+      "targets": [
+        { "expr": "sum by (status)(increase(rum_cf_cache_total{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{status}}", "instant": true }
+      ]
+    },
+    {
       "title": "Country share — top 5",
       "description": "Visitor country from the Cloudflare edge (no IP stored). The tail is folded into \"other\" so the slices still sum to all page views. rum_country_total carries no path_group label, so the Path group filter does not narrow this panel.",
       "type": "piechart",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 23 },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 44 },
       "fieldConfig": {
-        "defaults": { "unit": "short", "color": { "mode": "palette-classic" } },
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        },
         "overrides": [
           { "matcher": { "id": "byName", "options": "other" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#008300" } }] }
         ]
@@ -417,9 +639,12 @@
       "title": "Network (ASN) share — top 5",
       "description": "Visitor networks. The tail is folded into \"other\" so the slices still sum to all page views. rum_asn_total carries no path_group label, so the Path group filter does not narrow this panel.",
       "type": "piechart",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 31 },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 44 },
       "fieldConfig": {
-        "defaults": { "unit": "short", "color": { "mode": "palette-classic" } },
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        },
         "overrides": [
           { "matcher": { "id": "byName", "options": "other" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#008300" } }] }
         ]
@@ -436,197 +661,6 @@
         { "expr": "clamp_min(sum(increase(rum_asn_total{service=~\"$service\"}[$__range])) - sum(topk(5, sum by (asn)(increase(rum_asn_total{service=~\"$service\"}[$__range])))), 0)", "legendFormat": "other", "instant": true }
       ]
     },
-    {
-      "title": "LCP p75 by path group",
-      "description": "Which kinds of page are slow. Colored on the same good / poor thresholds as the tile at the top.",
-      "type": "bargauge",
-      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 31 },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              { "color": "#0ca30c", "value": null },
-              { "color": "#fab219", "value": 2500 },
-              { "color": "#d03b3b", "value": 4000 }
-            ]
-          }
-        }
-      },
-      "options": {
-        "reduceOptions": { "calcs": ["lastNotNull"], "values": false },
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "showUnfilled": true
-      },
-      "targets": [
-        { "expr": "histogram_quantile(0.75, sum by (path_group, le) (increase(web_vitals_lcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[$__range])))", "legendFormat": "{{path_group}}", "instant": true }
-      ]
-    },
-
-    {
-      "type": "row",
-      "title": "Web Vitals rating — by $breakdown",
-      "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 39 },
-      "panels": []
-    },
-    {
-      "title": "Page views by $breakdown",
-      "description": "Page views over the selected time range, most viewed first, split by the \"Break down by\" picker. Includes browsers with Global Privacy Control, except when broken down by device (their page-view counter carries no device). The three rating panels to the right use the same rows in the same order.",
-      "type": "barchart",
-      "gridPos": { "h": 12, "w": 6, "x": 0, "y": 40 },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": { "mode": "fixed", "fixedColor": "#5794f2" },
-          "custom": { "fillOpacity": 85, "lineWidth": 0 }
-        }
-      },
-      "options": {
-        "orientation": "horizontal",
-        "stacking": "none",
-                "showValue": "auto",
-        "barWidth": 0.8,
-        "groupWidth": 0.7,
-        "xTickLabelMaxLength": 18,
-        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
-        "tooltip": { "mode": "single", "sort": "none" }
-      },
-      "targets": [
-        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
-      ],
-      "transformations": [
-        { "id": "sortBy", "options": { "sort": [{ "field": "Value", "desc": true }] } },
-        { "id": "organize", "options": { "excludeByName": { "Time": true }, "renameByName": { "Value": "page views" } } }
-      ]
-    },
-    {
-      "title": "LCP rating by $breakdown",
-      "description": "Share of LCP reports rated good / needs improvement / poor for Largest Contentful Paint (good < 2.5s, poor > 4s), over the selected time range. Rows follow the \"Break down by\" picker, in the same order as the Page views panel on the left (most viewed first), so the bars line up across the row. browser / OS / country / ASN are not available: the web_vitals histograms carry only service, path_group, device and rating, to keep their cardinality flat.",
-      "type": "barchart",
-      "gridPos": { "h": 12, "w": 6, "x": 6, "y": 40 },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "decimals": 0,
-          "min": 0,
-          "max": 1,
-          "custom": { "fillOpacity": 85, "lineWidth": 0 }
-        },
-        "overrides": [
-          { "matcher": { "id": "byName", "options": "good" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
-          { "matcher": { "id": "byName", "options": "needs-improvement" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
-          { "matcher": { "id": "byName", "options": "poor" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
-        ]
-      },
-      "options": {
-        "orientation": "horizontal",
-        "stacking": "normal",
-                "showValue": "never",
-        "barWidth": 0.8,
-        "groupWidth": 0.7,
-        "xTickLabelMaxLength": 18,
-        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
-        "tooltip": { "mode": "multi", "sort": "none" }
-      },
-      "targets": [
-        { "refId": "good", "expr": "sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"good\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
-        { "refId": "ni", "expr": "sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"needs-improvement\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
-        { "refId": "poor", "expr": "sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"poor\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
-        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
-      ],
-      "transformations": [
-        { "id": "merge", "options": {} },
-        { "id": "sortBy", "options": { "sort": [{ "field": "Value #pv", "desc": true }] } },
-        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value #pv": true }, "renameByName": { "Value #good": "good", "Value #ni": "needs-improvement", "Value #poor": "poor" } } }
-      ]
-    },
-    {
-      "title": "INP rating by $breakdown",
-      "description": "Share rated good / needs improvement / poor for Interaction to Next Paint (good < 200ms, poor > 500ms), over the selected time range. Only page views with an interaction report INP, so a row can have no bar. Rows follow the \"Break down by\" picker, in the same order as the Page views panel on the left (most viewed first), so the bars line up across the row. browser / OS / country / ASN are not available: the web_vitals histograms carry only service, path_group, device and rating, to keep their cardinality flat.",
-      "type": "barchart",
-      "gridPos": { "h": 12, "w": 6, "x": 12, "y": 40 },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "decimals": 0,
-          "min": 0,
-          "max": 1,
-          "custom": { "fillOpacity": 85, "lineWidth": 0 }
-        },
-        "overrides": [
-          { "matcher": { "id": "byName", "options": "good" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
-          { "matcher": { "id": "byName", "options": "needs-improvement" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
-          { "matcher": { "id": "byName", "options": "poor" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
-        ]
-      },
-      "options": {
-        "orientation": "horizontal",
-        "stacking": "normal",
-                "showValue": "never",
-        "barWidth": 0.8,
-        "groupWidth": 0.7,
-        "xTickLabelMaxLength": 18,
-        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
-        "tooltip": { "mode": "multi", "sort": "none" }
-      },
-      "targets": [
-        { "refId": "good", "expr": "sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"good\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
-        { "refId": "ni", "expr": "sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"needs-improvement\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
-        { "refId": "poor", "expr": "sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"poor\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
-        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
-      ],
-      "transformations": [
-        { "id": "merge", "options": {} },
-        { "id": "sortBy", "options": { "sort": [{ "field": "Value #pv", "desc": true }] } },
-        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value #pv": true }, "renameByName": { "Value #good": "good", "Value #ni": "needs-improvement", "Value #poor": "poor" } } }
-      ]
-    },
-    {
-      "title": "CLS rating by $breakdown",
-      "description": "Share rated good / needs improvement / poor for Cumulative Layout Shift (good < 0.1, poor > 0.25), over the selected time range. Rows follow the \"Break down by\" picker, in the same order as the Page views panel on the left (most viewed first), so the bars line up across the row. browser / OS / country / ASN are not available: the web_vitals histograms carry only service, path_group, device and rating, to keep their cardinality flat.",
-      "type": "barchart",
-      "gridPos": { "h": 12, "w": 6, "x": 18, "y": 40 },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "decimals": 0,
-          "min": 0,
-          "max": 1,
-          "custom": { "fillOpacity": 85, "lineWidth": 0 }
-        },
-        "overrides": [
-          { "matcher": { "id": "byName", "options": "good" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
-          { "matcher": { "id": "byName", "options": "needs-improvement" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
-          { "matcher": { "id": "byName", "options": "poor" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
-        ]
-      },
-      "options": {
-        "orientation": "horizontal",
-        "stacking": "normal",
-                "showValue": "never",
-        "barWidth": 0.8,
-        "groupWidth": 0.7,
-        "xTickLabelMaxLength": 18,
-        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
-        "tooltip": { "mode": "multi", "sort": "none" }
-      },
-      "targets": [
-        { "refId": "good", "expr": "sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"good\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
-        { "refId": "ni", "expr": "sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"needs-improvement\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
-        { "refId": "poor", "expr": "sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"poor\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
-        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
-      ],
-      "transformations": [
-        { "id": "merge", "options": {} },
-        { "id": "sortBy", "options": { "sort": [{ "field": "Value #pv", "desc": true }] } },
-        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value #pv": true }, "renameByName": { "Value #good": "good", "Value #ni": "needs-improvement", "Value #poor": "poor" } } }
-      ]
-    },
-
     {
       "type": "row",
       "title": "Connection",
@@ -732,10 +766,132 @@
       ]
     },
     {
-      "title": "Collector intake",
-      "description": "Beacons accepted vs rejected, per second. A sustained non-zero reject line means a config drift or abuse. rum_collector_received_total has no service label, so this panel is fleet-wide.",
+      "title": "Page load p75 — DOMContentLoaded / load",
+      "description": "From navigation start to the end of DOMContentLoaded and of the load event, 75th percentile. Each point covers the hour up to it.",
       "type": "timeseries",
-      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 69 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": { "lineWidth": 2, "fillOpacity": 0, "pointSize": 8, "spanNulls": true }
+        }
+      },
+      "options": {
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom", "calcs": ["lastNotNull"] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "expr": "histogram_quantile(0.75, sum by (le)(increase(rum_nav_dcl_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "DOMContentLoaded" },
+        { "expr": "histogram_quantile(0.75, sum by (le)(increase(rum_nav_load_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "load" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 69 }
+    },
+    {
+      "title": "FCP / TTFB p75 over time",
+      "description": "First Contentful Paint and Time to First Byte, 75th percentile by service. Each point covers the hour up to it.",
+      "type": "timeseries",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": { "lineWidth": 2, "fillOpacity": 0, "pointSize": 8, "spanNulls": true }
+        }
+      },
+      "options": {
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom", "calcs": ["lastNotNull"] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "expr": "histogram_quantile(0.75, sum by (service, le)(increase(web_vitals_fcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "FCP {{service}}" },
+        { "expr": "histogram_quantile(0.75, sum by (service, le)(increase(web_vitals_ttfb_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "TTFB {{service}}" }
+      ],
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 69 }
+    },
+    {
+      "type": "row",
+      "title": "Visitors",
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 78 },
+      "panels": []
+    },
+    {
+      "title": "GPC share of page views",
+      "description": "Share of page views from browsers with Global Privacy Control, over the selected time range. Those send only counts and timings (no OS, browser, country or log line), so a high share thins out the other breakdowns.",
+      "type": "bargauge",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "color": { "mode": "fixed", "fixedColor": "#5794f2" }
+        }
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "values": false },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      },
+      "targets": [
+        { "expr": "sum by (service)(increase(rum_pageview_gpc_total{service=~\"$service\", path_group=~\"$path_group\"}[$__range])) / sum by (service)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{service}}", "instant": true }
+      ],
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 79 }
+    },
+    {
+      "title": "Referrer share",
+      "description": "Where fresh navigations came from (feature referrer; only services that enable it). direct also holds visitors whose referrer was hidden by the linking site's Referrer-Policy.",
+      "type": "piechart",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        }
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "values": false },
+        "pieType": "donut",
+        "displayLabels": ["name", "percent"],
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "right", "values": ["value"] },
+        "tooltip": { "mode": "single" }
+      },
+      "targets": [
+        { "expr": "sum by (referrer)(increase(rum_referrer_total{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{referrer}}", "instant": true }
+      ],
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 79 }
+    },
+    {
+      "title": "Login state share",
+      "description": "Page views by the login state the page declares (feature auth; only services that enable it).",
+      "type": "piechart",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        }
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "values": false },
+        "pieType": "donut",
+        "displayLabels": ["name", "percent"],
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "right", "values": ["value"] },
+        "tooltip": { "mode": "single" }
+      },
+      "targets": [
+        { "expr": "sum by (auth)(increase(rum_pageview_auth_total{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{auth}}", "instant": true }
+      ],
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 79 }
+    },
+    {
+      "type": "row",
+      "title": "Collector",
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 87 },
+      "panels": []
+    },
+    {
+      "title": "Collector intake",
+      "description": "Beacons accepted vs rejected, per second. A sustained non-zero reject line means a config drift or abuse. rum_collector_received_total has no service label, so this panel is fleet-wide. Loki push errors are drawn on the same scale; any non-zero value means log lines were dropped.",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 88 },
       "interval": "1m",
       "fieldConfig": {
         "defaults": {
@@ -743,7 +899,7 @@
           "custom": { "lineWidth": 2, "fillOpacity": 0, "pointSize": 8, "spanNulls": true }
         },
         "overrides": [
-          { "matcher": { "id": "byRegexp", "options": ".*(parse_error|label_rejected).*" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
+          { "matcher": { "id": "byRegexp", "options": ".*(parse_error|label_rejected|loki_push_error).*" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
         ]
       },
       "options": {
@@ -751,8 +907,35 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "expr": "sum by (status)(rate(rum_collector_received_total[$__rate_interval]))", "legendFormat": "{{status}}" }
+        { "expr": "sum by (status)(rate(rum_collector_received_total[$__rate_interval]))", "legendFormat": "{{status}}" },
+        { "expr": "sum(rate(rum_collector_loki_push_errors_total[$__rate_interval]))", "legendFormat": "loki_push_error" }
       ]
+    },
+    {
+      "type": "row",
+      "title": "Raw beacon logs (Loki)",
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 95 },
+      "panels": []
+    },
+    {
+      "title": "Recent beacons",
+      "description": "The newest beacon log lines (up to 200), filtered by service, path group and the \"Country (logs only)\" picker. Loki keeps 7 days. Browsers with Global Privacy Control write no log line. Web Vitals lines carry no country, so picking a country leaves navigation and soft_navigation lines only.",
+      "type": "logs",
+      "datasource": { "type": "loki", "uid": "${loki}" },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        { "datasource": { "type": "loki", "uid": "${loki}" }, "expr": "{job=\"rum-collector\", service=~\"$service\"} | json | path_group=~\"$path_group\" | country=~\"$country\"", "maxLines": 200, "queryType": "range" }
+      ],
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 96 }
     }
   ]
 }
