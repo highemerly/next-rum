@@ -33,11 +33,12 @@
       {
         "name": "breakdown",
         "label": "Break down by",
-        "description": "Dimension for the Web Vitals breakdown row. Only labels carried by the web_vitals histograms are listed; browser / country / ASN live on the page-load counters instead (see the panel descriptions).",
+        "description": "Dimension for the Web Vitals rating row. Only labels carried by the web_vitals histograms are listed; browser / OS / country / ASN live on the page-load counters instead (see the panel descriptions).",
         "type": "custom",
-        "query": "path_group,device",
+        "query": "path_group,service,device",
         "options": [
           { "text": "path_group", "value": "path_group", "selected": true },
+          { "text": "service", "value": "service", "selected": false },
           { "text": "device", "value": "device", "selected": false }
         ],
         "current": { "text": "path_group", "value": "path_group" }
@@ -47,7 +48,7 @@
   "panels": [
     {
       "title": "LCP p75",
-      "description": "Largest Contentful Paint, 75th percentile over the last hour. Good < 2.5s, poor > 4s.",
+      "description": "Largest Contentful Paint, 75th percentile over the selected time range. Good < 2.5s, poor > 4s.",
       "type": "stat",
       "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
       "fieldConfig": {
@@ -67,12 +68,12 @@
       "options": {
         "reduceOptions": { "calcs": ["lastNotNull"], "values": false },
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "textMode": "auto",
         "justifyMode": "auto"
       },
       "targets": [
-        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_lcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "LCP p75" }
+        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_lcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[$__range])))", "legendFormat": "LCP p75", "instant": true }
       ]
     },
     {
@@ -101,7 +102,7 @@
         "textMode": "auto"
       },
       "targets": [
-        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_inp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "INP p75" }
+        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_inp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[$__range])))", "legendFormat": "INP p75", "instant": true }
       ]
     },
     {
@@ -130,7 +131,7 @@
         "textMode": "auto"
       },
       "targets": [
-        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_cls_score_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "CLS p75" }
+        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_cls_score_bucket{service=~\"$service\", path_group=~\"$path_group\"}[$__range])))", "legendFormat": "CLS p75", "instant": true }
       ]
     },
     {
@@ -159,7 +160,7 @@
         "textMode": "auto"
       },
       "targets": [
-        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_fcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "FCP p75" }
+        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_fcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[$__range])))", "legendFormat": "FCP p75", "instant": true }
       ]
     },
     {
@@ -188,7 +189,7 @@
         "textMode": "auto"
       },
       "targets": [
-        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_ttfb_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "TTFB p75" }
+        { "expr": "histogram_quantile(0.75, sum by (le) (increase(web_vitals_ttfb_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[$__range])))", "legendFormat": "TTFB p75", "instant": true }
       ]
     },
 
@@ -227,13 +228,14 @@
       ]
     },
     {
-      "title": "Page views per hour",
-      "description": "One increment per document load and per SPA route change (nav_type=soft). Includes page views from browsers with Global Privacy Control (rum_pageview_gpc_total, services with the gpc_counts feature); the device / browser / OS panels do not, since those page views carry none of them.",
+      "title": "Page views per second",
+      "description": "Page views per second, averaged over each point's interval (at least 1 minute). One increment per document load and per SPA route change (nav_type=soft). Includes page views from browsers with Global Privacy Control (rum_pageview_gpc_total, services with the gpc_counts feature); the device / browser / OS panels do not, since those page views carry none of them.",
       "type": "timeseries",
       "gridPos": { "h": 9, "w": 12, "x": 12, "y": 5 },
+      "interval": "1m",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "suffix: views/s",
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 8,
@@ -248,7 +250,7 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "expr": "sum by (service)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\"}[1h]))", "legendFormat": "{{service}}" }
+        { "expr": "sum by (service)(rate({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\"}[$__rate_interval]))", "legendFormat": "{{service}}" }
       ]
     },
 
@@ -280,7 +282,7 @@
         "tooltip": { "mode": "single" }
       },
       "targets": [
-        { "expr": "sum by (rating)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[1h]))", "legendFormat": "{{rating}}" }
+        { "expr": "sum by (rating)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{rating}}", "instant": true }
       ]
     },
     {
@@ -305,7 +307,7 @@
         "tooltip": { "mode": "single" }
       },
       "targets": [
-        { "expr": "sum by (device)(increase(rum_pageview_total{service=~\"$service\", path_group=~\"$path_group\"}[1h]))", "legendFormat": "{{device}}" }
+        { "expr": "sum by (device)(increase(rum_pageview_total{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{device}}", "instant": true }
       ]
     },
     {
@@ -331,7 +333,7 @@
         "tooltip": { "mode": "single" }
       },
       "targets": [
-        { "expr": "sum by (status)(increase(rum_cf_cache_total{service=~\"$service\", path_group=~\"$path_group\"}[1h]))", "legendFormat": "{{status}}" }
+        { "expr": "sum by (status)(increase(rum_cf_cache_total{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{status}}", "instant": true }
       ]
     },
     {
@@ -358,7 +360,7 @@
         "tooltip": { "mode": "single" }
       },
       "targets": [
-        { "expr": "sum by (browser)(increase(rum_pageview_total{service=~\"$service\", path_group=~\"$path_group\"}[1h]))", "legendFormat": "{{browser}}" }
+        { "expr": "sum by (browser)(increase(rum_pageview_total{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{browser}}", "instant": true }
       ]
     },
     {
@@ -385,7 +387,7 @@
         "tooltip": { "mode": "single" }
       },
       "targets": [
-        { "expr": "sum by (os)(increase(rum_pageview_total{service=~\"$service\", path_group=~\"$path_group\"}[1h]))", "legendFormat": "{{os}}" }
+        { "expr": "sum by (os)(increase(rum_pageview_total{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "legendFormat": "{{os}}", "instant": true }
       ]
     },
     {
@@ -407,8 +409,8 @@
         "tooltip": { "mode": "single" }
       },
       "targets": [
-        { "expr": "topk(5, sum by (country)(increase(rum_country_total{service=~\"$service\"}[1h])))", "legendFormat": "{{country}}" },
-        { "expr": "clamp_min(sum(increase(rum_country_total{service=~\"$service\"}[1h])) - sum(topk(5, sum by (country)(increase(rum_country_total{service=~\"$service\"}[1h])))), 0)", "legendFormat": "other" }
+        { "expr": "topk(5, sum by (country)(increase(rum_country_total{service=~\"$service\"}[$__range])))", "legendFormat": "{{country}}", "instant": true },
+        { "expr": "clamp_min(sum(increase(rum_country_total{service=~\"$service\"}[$__range])) - sum(topk(5, sum by (country)(increase(rum_country_total{service=~\"$service\"}[$__range])))), 0)", "legendFormat": "other", "instant": true }
       ]
     },
     {
@@ -430,8 +432,8 @@
         "tooltip": { "mode": "single" }
       },
       "targets": [
-        { "expr": "topk(5, sum by (asn)(increase(rum_asn_total{service=~\"$service\"}[1h])))", "legendFormat": "AS{{asn}}" },
-        { "expr": "clamp_min(sum(increase(rum_asn_total{service=~\"$service\"}[1h])) - sum(topk(5, sum by (asn)(increase(rum_asn_total{service=~\"$service\"}[1h])))), 0)", "legendFormat": "other" }
+        { "expr": "topk(5, sum by (asn)(increase(rum_asn_total{service=~\"$service\"}[$__range])))", "legendFormat": "AS{{asn}}", "instant": true },
+        { "expr": "clamp_min(sum(increase(rum_asn_total{service=~\"$service\"}[$__range])) - sum(topk(5, sum by (asn)(increase(rum_asn_total{service=~\"$service\"}[$__range])))), 0)", "legendFormat": "other", "instant": true }
       ]
     },
     {
@@ -460,115 +462,168 @@
         "showUnfilled": true
       },
       "targets": [
-        { "expr": "histogram_quantile(0.75, sum by (path_group, le) (increase(web_vitals_lcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "{{path_group}}" }
+        { "expr": "histogram_quantile(0.75, sum by (path_group, le) (increase(web_vitals_lcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[$__range])))", "legendFormat": "{{path_group}}", "instant": true }
       ]
     },
 
     {
       "type": "row",
-      "title": "Web Vitals breakdown — by $breakdown",
+      "title": "Web Vitals rating — by $breakdown",
       "collapsed": false,
       "gridPos": { "h": 1, "w": 24, "x": 0, "y": 39 },
       "panels": []
     },
     {
-      "title": "LCP p75 by $breakdown",
-      "description": "Switch the dimension with the \"Break down by\" picker. browser / country / ASN are not available here: the web_vitals histograms carry only service, path_group, device and rating, to keep their cardinality flat. Use Loki for those cuts — every beacon logs browser, country and asn alongside the value.",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 40 },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "pointSize": 8,
-            "spanNulls": true,
-            "thresholdsStyle": { "mode": "dashed" }
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              { "color": "transparent", "value": null },
-              { "color": "#fab219", "value": 2500 },
-              { "color": "#d03b3b", "value": 4000 }
-            ]
-          }
-        }
-      },
-      "options": {
-        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom", "calcs": ["lastNotNull"] },
-        "tooltip": { "mode": "multi", "sort": "desc" }
-      },
-      "targets": [
-        { "expr": "histogram_quantile(0.75, sum by ($breakdown, le) (increase(web_vitals_lcp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "{{$breakdown}}" }
-      ]
-    },
-    {
-      "title": "CLS p75 by $breakdown",
-      "description": "Cumulative Layout Shift. Guides at the 0.1 / 0.25 thresholds.",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 40 },
+      "title": "Page views by $breakdown",
+      "description": "Page views over the selected time range, most viewed first, split by the \"Break down by\" picker. Includes browsers with Global Privacy Control, except when broken down by device (their page-view counter carries no device). The three rating panels to the right use the same rows in the same order.",
+      "type": "barchart",
+      "gridPos": { "h": 12, "w": 6, "x": 0, "y": 40 },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "decimals": 2,
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "pointSize": 8,
-            "spanNulls": true,
-            "thresholdsStyle": { "mode": "dashed" }
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              { "color": "transparent", "value": null },
-              { "color": "#fab219", "value": 0.1 },
-              { "color": "#d03b3b", "value": 0.25 }
-            ]
-          }
+          "color": { "mode": "fixed", "fixedColor": "#5794f2" },
+          "custom": { "fillOpacity": 85, "lineWidth": 0 }
         }
       },
       "options": {
-        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom", "calcs": ["lastNotNull"] },
-        "tooltip": { "mode": "multi", "sort": "desc" }
+        "orientation": "horizontal",
+        "stacking": "none",
+                "showValue": "auto",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelMaxLength": 18,
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "single", "sort": "none" }
       },
       "targets": [
-        { "expr": "histogram_quantile(0.75, sum by ($breakdown, le) (increase(web_vitals_cls_score_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "{{$breakdown}}" }
+        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "sortBy", "options": { "sort": [{ "field": "Value", "desc": true }] } },
+        { "id": "organize", "options": { "excludeByName": { "Time": true }, "renameByName": { "Value": "page views" } } }
       ]
     },
     {
-      "title": "INP p75 by $breakdown",
-      "description": "Interaction to Next Paint. Guides at the 200ms / 500ms thresholds.",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 40 },
+      "title": "LCP rating by $breakdown",
+      "description": "Share of LCP reports rated good / needs improvement / poor for Largest Contentful Paint (good < 2.5s, poor > 4s), over the selected time range. Rows follow the \"Break down by\" picker, in the same order as the Page views panel on the left (most viewed first), so the bars line up across the row. browser / OS / country / ASN are not available: the web_vitals histograms carry only service, path_group, device and rating, to keep their cardinality flat.",
+      "type": "barchart",
+      "gridPos": { "h": 12, "w": 6, "x": 6, "y": 40 },
       "fieldConfig": {
         "defaults": {
-          "unit": "ms",
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "pointSize": 8,
-            "spanNulls": true,
-            "thresholdsStyle": { "mode": "dashed" }
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              { "color": "transparent", "value": null },
-              { "color": "#fab219", "value": 200 },
-              { "color": "#d03b3b", "value": 500 }
-            ]
-          }
-        }
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "custom": { "fillOpacity": 85, "lineWidth": 0 }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "good" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
+          { "matcher": { "id": "byName", "options": "needs-improvement" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
+          { "matcher": { "id": "byName", "options": "poor" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
+        ]
       },
       "options": {
-        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom", "calcs": ["lastNotNull"] },
-        "tooltip": { "mode": "multi", "sort": "desc" }
+        "orientation": "horizontal",
+        "stacking": "normal",
+                "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelMaxLength": 18,
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
       },
       "targets": [
-        { "expr": "histogram_quantile(0.75, sum by ($breakdown, le) (increase(web_vitals_inp_milliseconds_bucket{service=~\"$service\", path_group=~\"$path_group\"}[1h])))", "legendFormat": "{{$breakdown}}" }
+        { "refId": "good", "expr": "sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"good\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "ni", "expr": "sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"needs-improvement\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "poor", "expr": "sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"poor\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_lcp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        { "id": "sortBy", "options": { "sort": [{ "field": "Value #pv", "desc": true }] } },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value #pv": true }, "renameByName": { "Value #good": "good", "Value #ni": "needs-improvement", "Value #poor": "poor" } } }
+      ]
+    },
+    {
+      "title": "INP rating by $breakdown",
+      "description": "Share rated good / needs improvement / poor for Interaction to Next Paint (good < 200ms, poor > 500ms), over the selected time range. Only page views with an interaction report INP, so a row can have no bar. Rows follow the \"Break down by\" picker, in the same order as the Page views panel on the left (most viewed first), so the bars line up across the row. browser / OS / country / ASN are not available: the web_vitals histograms carry only service, path_group, device and rating, to keep their cardinality flat.",
+      "type": "barchart",
+      "gridPos": { "h": 12, "w": 6, "x": 12, "y": 40 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "custom": { "fillOpacity": 85, "lineWidth": 0 }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "good" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
+          { "matcher": { "id": "byName", "options": "needs-improvement" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
+          { "matcher": { "id": "byName", "options": "poor" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "normal",
+                "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelMaxLength": 18,
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        { "refId": "good", "expr": "sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"good\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "ni", "expr": "sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"needs-improvement\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "poor", "expr": "sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"poor\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_inp_milliseconds_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        { "id": "sortBy", "options": { "sort": [{ "field": "Value #pv", "desc": true }] } },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value #pv": true }, "renameByName": { "Value #good": "good", "Value #ni": "needs-improvement", "Value #poor": "poor" } } }
+      ]
+    },
+    {
+      "title": "CLS rating by $breakdown",
+      "description": "Share rated good / needs improvement / poor for Cumulative Layout Shift (good < 0.1, poor > 0.25), over the selected time range. Rows follow the \"Break down by\" picker, in the same order as the Page views panel on the left (most viewed first), so the bars line up across the row. browser / OS / country / ASN are not available: the web_vitals histograms carry only service, path_group, device and rating, to keep their cardinality flat.",
+      "type": "barchart",
+      "gridPos": { "h": 12, "w": 6, "x": 18, "y": 40 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "custom": { "fillOpacity": 85, "lineWidth": 0 }
+        },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "good" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#0ca30c" } }] },
+          { "matcher": { "id": "byName", "options": "needs-improvement" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#fab219" } }] },
+          { "matcher": { "id": "byName", "options": "poor" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#d03b3b" } }] }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "normal",
+                "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "xTickLabelMaxLength": 18,
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        { "refId": "good", "expr": "sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"good\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "ni", "expr": "sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"needs-improvement\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "poor", "expr": "sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\", rating=\"poor\"}[$__range])) / on ($breakdown) sum by ($breakdown)(increase(web_vitals_cls_score_count{service=~\"$service\", path_group=~\"$path_group\"}[$__range]))", "instant": true, "format": "table" },
+        { "refId": "pv", "expr": "sum by ($breakdown)(increase({__name__=~\"rum_pageview_total|rum_pageview_gpc_total\", service=~\"$service\", path_group=~\"$path_group\", $breakdown!=\"\"}[$__range]))", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        { "id": "sortBy", "options": { "sort": [{ "field": "Value #pv", "desc": true }] } },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value #pv": true }, "renameByName": { "Value #good": "good", "Value #ni": "needs-improvement", "Value #poor": "poor" } } }
       ]
     },
 
@@ -576,14 +631,14 @@
       "type": "row",
       "title": "Connection",
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 48 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 52 },
       "panels": []
     },
     {
       "title": "Connection phases p75",
       "description": "Navigation Timing for the HTML document: DNS lookup, TCP connect, TLS handshake, request send, response transfer. Each is its own histogram, all on one millisecond scale.",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 49 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 53 },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
@@ -613,7 +668,7 @@
       "title": "Response transfer p75 — by cache status",
       "description": "Does a Cloudflare HIT actually deliver the HTML faster?",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 49 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 53 },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
@@ -638,7 +693,7 @@
       "title": "Connection phases p75 — HTTP/2 vs HTTP/3",
       "description": "DNS is excluded (it precedes the protocol choice). Useful for spotting whether h3 actually shortens the handshake.",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 57 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 61 },
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
@@ -659,7 +714,7 @@
       "title": "HTML transfer size p50 / p75 / p95",
       "description": "Bytes on the wire for the document (transferSize).",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 57 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 61 },
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
@@ -678,12 +733,13 @@
     },
     {
       "title": "Collector intake",
-      "description": "Beacons accepted vs rejected. A sustained non-zero reject line means a config drift or abuse. rum_collector_received_total has no service label, so this panel is fleet-wide.",
+      "description": "Beacons accepted vs rejected, per second. A sustained non-zero reject line means a config drift or abuse. rum_collector_received_total has no service label, so this panel is fleet-wide.",
       "type": "timeseries",
-      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 65 },
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 69 },
+      "interval": "1m",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "suffix: events/s",
           "custom": { "lineWidth": 2, "fillOpacity": 0, "pointSize": 8, "spanNulls": true }
         },
         "overrides": [
@@ -695,7 +751,7 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "expr": "sum by (status)(increase(rum_collector_received_total[1h]))", "legendFormat": "{{status}}" }
+        { "expr": "sum by (status)(rate(rum_collector_received_total[$__rate_interval]))", "legendFormat": "{{status}}" }
       ]
     }
   ]
