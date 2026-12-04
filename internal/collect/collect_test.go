@@ -101,7 +101,7 @@ func labelsMatch(m *dto.Metric, want map[string]string) bool {
 
 func TestCollectWebVitalsOK(t *testing.T) {
 	h, mx := newTestHandler(t)
-	rr := post(t, h, `{"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"LCP","value":2000,"rating":"good","device":"mobile","nav_type":"navigate"}`)
+	rr := post(t, h, `{"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"LCP","value":2000,"rating":"good","device":"mobile"}`)
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rr.Code)
 	}
@@ -112,7 +112,7 @@ func TestCollectWebVitalsOK(t *testing.T) {
 
 func TestCollectLabelRejected(t *testing.T) {
 	h, mx := newTestHandler(t)
-	post(t, h, `{"kind":"web_vitals","service":"EVIL","path_group":"HAXX","name":"LCP","value":99,"rating":"poor","device":"mobile","nav_type":"navigate"}`)
+	post(t, h, `{"kind":"web_vitals","service":"EVIL","path_group":"HAXX","name":"LCP","value":99,"rating":"poor","device":"mobile"}`)
 	if v := counterValue(t, mx, "rum_collector_received_total", map[string]string{"kind": "web_vitals", "status": "label_rejected"}); v != 1 {
 		t.Errorf("label_rejected = %v, want 1", v)
 	}
@@ -130,9 +130,9 @@ func TestCollectBatchArray(t *testing.T) {
 	h, mx := newTestHandler(t)
 	// One batched beacon carrying a navigation event and two web_vitals.
 	batch := `[
-	  {"kind":"navigation","service":"handon","path_group":"web_ui","device":"desktop","os":"macos","browser":"chrome","nav_type":"navigate","protocol":"h2","cf_cache":"HIT"},
-	  {"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"FCP","value":800,"rating":"good","device":"desktop","nav_type":"navigate"},
-	  {"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"TTFB","value":120,"rating":"good","device":"desktop","nav_type":"navigate"}
+	  {"kind":"navigation","service":"handon","path_group":"web_ui","device":"desktop","os":"macos","browser":"chrome","protocol":"h2","cf_cache":"HIT"},
+	  {"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"FCP","value":800,"rating":"good","device":"desktop"},
+	  {"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"TTFB","value":120,"rating":"good","device":"desktop"}
 	]`
 	rr := post(t, h, batch)
 	if rr.Code != http.StatusNoContent {
@@ -152,7 +152,7 @@ func TestCollectBatchArray(t *testing.T) {
 
 func TestCollectSanitizesUnknownOSBrowser(t *testing.T) {
 	h, mx := newTestHandler(t)
-	post(t, h, `{"kind":"navigation","service":"handon","path_group":"web_ui","device":"desktop","os":"BeOS","browser":"NetscapeNavigator","nav_type":"navigate"}`)
+	post(t, h, `{"kind":"navigation","service":"handon","path_group":"web_ui","device":"desktop","os":"BeOS","browser":"NetscapeNavigator"}`)
 	// Unknown OS/browser clamp to "other".
 	if v := counterValue(t, mx, "rum_pageview_total", map[string]string{"os": "other", "browser": "other"}); v != 1 {
 		t.Errorf("pageview other/other = %v, want 1", v)
@@ -162,7 +162,7 @@ func TestCollectSanitizesUnknownOSBrowser(t *testing.T) {
 func TestCollectGeoFromHeaders(t *testing.T) {
 	h, mx := newTestHandler(t)
 	req := httptest.NewRequest(http.MethodPost, "/collect",
-		strings.NewReader(`{"kind":"navigation","service":"handon","path_group":"web_ui","device":"desktop","nav_type":"navigate"}`))
+		strings.NewReader(`{"kind":"navigation","service":"handon","path_group":"web_ui","device":"desktop"}`))
 	req.Header.Set("Content-Type", "text/plain")
 	req.Header.Set("CF-IPCountry", "jp")   // lowercase -> normalized to JP
 	req.Header.Set("HAN-CF-ASN", "AS2516") // AS-prefixed -> 2516
@@ -216,7 +216,7 @@ func TestCollectRejectsGET(t *testing.T) {
 func TestCollectSoftNavigation(t *testing.T) {
 	h, mx := newTestHandler(t)
 	req := httptest.NewRequest(http.MethodPost, "/collect",
-		strings.NewReader(`{"kind":"soft_navigation","service":"handon","path_group":"web_ui","path":"/web/home","device":"desktop","os":"macos","browser":"chrome","nav_type":"soft"}`))
+		strings.NewReader(`{"kind":"soft_navigation","service":"handon","path_group":"web_ui","path":"/web/home","device":"desktop","os":"macos","browser":"chrome"}`))
 	req.Header.Set("Content-Type", "text/plain")
 	req.Header.Set("CF-IPCountry", "JP")
 	rr := httptest.NewRecorder()
@@ -241,11 +241,11 @@ func TestCollectSoftNavigation(t *testing.T) {
 
 func TestCollectSoftNavTypeOnlyFromSoftNavigation(t *testing.T) {
 	h, mx := newTestHandler(t)
-	// nav_type "soft" is produced server-side for soft_navigation only; a
-	// navigation event claiming it clamps to "unknown".
+	// nav_type comes from the event kind, never from the client: a navigation
+	// event is "load" whatever nav_type an older beacon sends with it.
 	post(t, h, `{"kind":"navigation","service":"handon","path_group":"web_ui","device":"desktop","nav_type":"soft"}`)
-	if v := counterValue(t, mx, "rum_pageview_total", map[string]string{"nav_type": "unknown"}); v != 1 {
-		t.Errorf("pageview unknown = %v, want 1", v)
+	if v := counterValue(t, mx, "rum_pageview_total", map[string]string{"nav_type": "load"}); v != 1 {
+		t.Errorf("pageview load = %v, want 1", v)
 	}
 	if v := counterValue(t, mx, "rum_pageview_total", map[string]string{"nav_type": "soft"}); v != 0 {
 		t.Errorf("pageview soft = %v, want 0", v)
@@ -328,13 +328,13 @@ func TestCollectReferrerOnFreshNavigation(t *testing.T) {
 	lk, lines := captureLoki(t)
 	h, mx := newFeaturesHandlerWithLoki(t, lk)
 	post(t, h, `[
-	  {"kind":"navigation","service":"hosteka","ts":1000,"path_group":"event","device":"mobile","nav_type":"navigate","referrer":"www.google.co.jp"},
-	  {"kind":"navigation","service":"hosteka","ts":2000,"path_group":"event","device":"mobile","nav_type":"navigate","referrer":"Alice.Example"},
-	  {"kind":"navigation","service":"hosteka","ts":3000,"path_group":"event","device":"mobile","nav_type":"navigate","referrer":"handon.club"},
-	  {"kind":"navigation","service":"hosteka","ts":4000,"path_group":"event","device":"mobile","nav_type":"navigate","referrer":"hosteka.piyo.me"},
-	  {"kind":"navigation","service":"hosteka","ts":5000,"path_group":"event","device":"mobile","nav_type":"navigate"},
-	  {"kind":"navigation","service":"hosteka","ts":6000,"path_group":"event","device":"mobile","nav_type":"navigate","referrer":"bad host/x"},
-	  {"kind":"navigation","service":"hosteka","ts":7000,"path_group":"event","device":"mobile","nav_type":"reload","referrer":"www.google.co.jp"}
+	  {"kind":"navigation","service":"hosteka","ts":1000,"path_group":"event","device":"mobile","referrer":"www.google.co.jp"},
+	  {"kind":"navigation","service":"hosteka","ts":2000,"path_group":"event","device":"mobile","referrer":"Alice.Example"},
+	  {"kind":"navigation","service":"hosteka","ts":3000,"path_group":"event","device":"mobile","referrer":"handon.club"},
+	  {"kind":"navigation","service":"hosteka","ts":4000,"path_group":"event","device":"mobile","referrer":"hosteka.piyo.me"},
+	  {"kind":"navigation","service":"hosteka","ts":5000,"path_group":"event","device":"mobile","referrer":""},
+	  {"kind":"navigation","service":"hosteka","ts":6000,"path_group":"event","device":"mobile","referrer":"bad host/x"},
+	  {"kind":"navigation","service":"hosteka","ts":7000,"path_group":"event","device":"mobile"}
 	]`)
 	// The metric only ever carries the four labels: another of the operator's
 	// services (handon) and an unparseable host are both "other".
@@ -343,7 +343,9 @@ func TestCollectReferrerOnFreshNavigation(t *testing.T) {
 			t.Errorf("referrer %s = %v, want %v", ref, v, want)
 		}
 	}
-	// The reload keeps the original referrer; counting it would count the arrival twice.
+	// The beacon leaves the field out on a reload or back/forward (they keep the
+	// referrer of the original load), so that line counts nothing; "" is a
+	// direct visit.
 	if v := counterSum(t, mx, "rum_referrer_total"); v != 6 {
 		t.Errorf("referrer total = %v, want 6 (reload not counted)", v)
 	}
@@ -357,7 +359,7 @@ func TestCollectReferrerOnFreshNavigation(t *testing.T) {
 		"1970-01-01T00:00:04Z": {"internal", "hosteka.piyo.me"},
 		"1970-01-01T00:00:05Z": {"direct", nil},
 		"1970-01-01T00:00:06Z": {"other", nil}, // not a host name: never stored
-		"1970-01-01T00:00:07Z": {nil, nil},     // reload: no referrer at all
+		"1970-01-01T00:00:07Z": {nil, nil},     // no field (reload): no referrer at all
 	}
 	got := lines()
 	if len(got) != len(want) {
@@ -379,16 +381,16 @@ func TestCollectReferrerOnFreshNavigation(t *testing.T) {
 func TestCollectAuthOnPageviews(t *testing.T) {
 	h, mx := newFeaturesHandler(t)
 	post(t, h, `[
-	  {"kind":"navigation","service":"hosteka","path_group":"event","device":"mobile","nav_type":"navigate","auth":"in"},
+	  {"kind":"navigation","service":"hosteka","path_group":"event","device":"mobile","auth":"in"},
 	  {"kind":"soft_navigation","service":"hosteka","path_group":"event","path":"/events/1","device":"mobile","auth":"out"},
 	  {"kind":"soft_navigation","service":"hosteka","path_group":"event","path":"/events/2","device":"mobile","auth":"admin"},
-	  {"kind":"web_vitals","service":"hosteka","path_group":"event","name":"LCP","value":1000,"rating":"good","device":"mobile","nav_type":"navigate","auth":"in"}
+	  {"kind":"web_vitals","service":"hosteka","path_group":"event","name":"LCP","value":1000,"rating":"good","device":"mobile","auth":"in"}
 	]`)
 	cases := []struct {
 		auth, navType string
 		want          float64
 	}{
-		{"in", "navigate", 1},
+		{"in", "load", 1},
 		{"out", "soft", 1},
 		{"unknown", "soft", 1}, // anything but in/out clamps
 	}
@@ -408,9 +410,9 @@ func TestCollectOptInSignalsIgnoredWithoutFeature(t *testing.T) {
 	// handon has not opted in, and EVIL is rejected to the fallback service:
 	// whatever the client sends, neither counter moves.
 	post(t, h, `[
-	  {"kind":"navigation","service":"handon","path_group":"web_ui","device":"desktop","nav_type":"navigate","referrer":"mastodon.social","auth":"in"},
+	  {"kind":"navigation","service":"handon","path_group":"web_ui","device":"desktop","referrer":"mastodon.social","auth":"in"},
 	  {"kind":"soft_navigation","service":"handon","path_group":"web_ui","path":"/web/x","device":"desktop","auth":"in"},
-	  {"kind":"navigation","service":"EVIL","path_group":"x","device":"desktop","nav_type":"navigate","referrer":"mastodon.social","auth":"in"}
+	  {"kind":"navigation","service":"EVIL","path_group":"x","device":"desktop","referrer":"mastodon.social","auth":"in"}
 	]`)
 	for _, name := range []string{"rum_referrer_total", "rum_pageview_auth_total"} {
 		if v := counterSum(t, mx, name); v != 0 {
@@ -466,9 +468,9 @@ func TestCollectNeverLogsPath(t *testing.T) {
 	h, _ := newFeaturesHandlerWithLoki(t, lk)
 	// An older beacon.js (cached by a browser) may still send the path.
 	post(t, h, `[
-	  {"kind":"navigation","service":"hosteka","path":"/events/1","path_group":"event","device":"mobile","nav_type":"navigate"},
+	  {"kind":"navigation","service":"hosteka","path":"/events/1","path_group":"event","device":"mobile"},
 	  {"kind":"soft_navigation","service":"hosteka","path":"/events/2","path_group":"event","device":"mobile"},
-	  {"kind":"web_vitals","service":"hosteka","path":"/events/1","path_group":"event","name":"LCP","value":900,"rating":"good","device":"mobile","nav_type":"navigate"}
+	  {"kind":"web_vitals","service":"hosteka","path":"/events/1","path_group":"event","name":"LCP","value":900,"rating":"good","device":"mobile"}
 	]`)
 	got := lines()
 	if len(got) != 3 {
@@ -486,8 +488,8 @@ func TestCollectNeverLogsPath(t *testing.T) {
 // navigator.globalPrivacyControl) to show the collector keeps only what the
 // GPC path allows.
 const fullBatch = `[
-  {"kind":"navigation","service":"%s","path_group":"%s","device":"mobile","os":"ios","browser":"safari","conn":"4g","nav_type":"navigate","dns_ms":3,"tcp_ms":10,"tls_ms":12,"request_ms":80,"response_ms":20,"dcl_ms":900,"load_ms":1500,"transfer_size":9000,"protocol":"h3","cf_cache":"HIT","cf_colo":"NRT","referrer":"www.google.com","auth":"in","viewport":"0-639","browser_major":"26","os_major":"26","utm_source":"news"},
-  {"kind":"web_vitals","service":"%s","path_group":"%s","name":"LCP","value":1200,"rating":"good","device":"mobile","os":"ios","browser":"safari","nav_type":"navigate","metric_id":"v4-1","attribution":{"target":"img.hero"}},
+  {"kind":"navigation","service":"%s","path_group":"%s","device":"mobile","os":"ios","browser":"safari","conn":"4g","dns_ms":3,"tcp_ms":10,"tls_ms":12,"request_ms":80,"response_ms":20,"dcl_ms":900,"load_ms":1500,"transfer_size":9000,"protocol":"h3","cf_cache":"HIT","cf_colo":"NRT","referrer":"www.google.com","auth":"in","viewport":"0-639","browser_major":"26","os_major":"26","utm_source":"news"},
+  {"kind":"web_vitals","service":"%s","path_group":"%s","name":"LCP","value":1200,"rating":"good","device":"mobile","os":"ios","browser":"safari","metric_id":"v4-1","attribution":{"target":"img.hero"}},
   {"kind":"soft_navigation","service":"%s","path_group":"%s","device":"mobile","os":"ios","browser":"safari","auth":"in"},
   {"kind":"engagement","service":"%s","path_group":"%s","device":"mobile","visible_ms":40000,"total_ms":40000}
 ]`
@@ -513,13 +515,13 @@ func TestCollectGPCReducedToCounts(t *testing.T) {
 	h, mx := newFeaturesHandlerWithLoki(t, lk)
 	postWith(t, h, map[string]string{"Sec-GPC": "1", "CF-IPCountry": "JP", "HAN-CF-ASN": "2516"}, batchFor("hosteka", "event"))
 
-	for nav, want := range map[string]float64{"navigate": 1, "soft": 1} {
+	for nav, want := range map[string]float64{"load": 1, "soft": 1} {
 		if v := counterValue(t, mx, "rum_pageview_gpc_total", map[string]string{"service": "hosteka", "path_group": "event", "nav_type": nav}); v != want {
 			t.Errorf("gpc pageview %s = %v, want %v", nav, v, want)
 		}
 	}
 	// The performance histograms take the GPC samples, with the same labels.
-	if n := histogramCount(t, mx, "web_vitals_lcp_milliseconds", map[string]string{"service": "hosteka", "device": "mobile", "nav_type": "navigate", "rating": "good"}); n != 1 {
+	if n := histogramCount(t, mx, "web_vitals_lcp_milliseconds", map[string]string{"service": "hosteka", "device": "mobile", "rating": "good"}); n != 1 {
 		t.Errorf("LCP samples = %d, want 1", n)
 	}
 	if n := histogramCount(t, mx, "rum_nav_response_milliseconds", map[string]string{"service": "hosteka", "protocol": "h3", "cf_cache": "HIT"}); n != 1 {
@@ -548,9 +550,9 @@ func TestCollectGPCFlagInEvent(t *testing.T) {
 	h, mx := newFeaturesHandler(t)
 	// What beacon.js sends when it sees navigator.globalPrivacyControl.
 	post(t, h, `[
-	  {"kind":"navigation","gpc":true,"service":"hosteka","path_group":"event","device":"desktop","nav_type":"navigate","protocol":"h2","cf_cache":"MISS"},
-	  {"kind":"web_vitals","gpc":true,"service":"hosteka","path_group":"event","name":"TTFB","value":200,"rating":"good","device":"desktop","nav_type":"navigate"},
-	  {"kind":"navigation","service":"hosteka","path_group":"event","device":"desktop","os":"windows","browser":"edge","nav_type":"navigate"}
+	  {"kind":"navigation","gpc":true,"service":"hosteka","path_group":"event","device":"desktop","protocol":"h2","cf_cache":"MISS"},
+	  {"kind":"web_vitals","gpc":true,"service":"hosteka","path_group":"event","name":"TTFB","value":200,"rating":"good","device":"desktop"},
+	  {"kind":"navigation","service":"hosteka","path_group":"event","device":"desktop","os":"windows","browser":"edge"}
 	]`)
 	if v := counterSum(t, mx, "rum_pageview_gpc_total"); v != 1 {
 		t.Errorf("gpc pageviews = %v, want 1", v)
@@ -596,10 +598,10 @@ func TestCollectNewSignalsWithFeatures(t *testing.T) {
 	lk, lines := captureLoki(t)
 	h, mx := newFeaturesHandlerWithLoki(t, lk)
 	post(t, h, `[
-	  {"kind":"navigation","service":"hosteka","ts":1000,"path_group":"event","device":"mobile","os":"android","browser":"chrome","nav_type":"navigate","protocol":"h2","dcl_ms":850.4,"load_ms":1720,"viewport":"0-639","browser_major":"142","os_major":"16","utm_source":"Mastodon","utm_medium":"social post!","utm_campaign":"winter-2026"},
-	  {"kind":"navigation","service":"hosteka","ts":2000,"path_group":"event","device":"desktop","os":"windows","browser":"firefox","nav_type":"reload","protocol":"h2","dcl_ms":0,"load_ms":0,"viewport":"9999","browser_major":"9999","os_major":"x","utm_source":"news"},
-	  {"kind":"web_vitals","service":"hosteka","ts":3000,"path_group":"event","name":"INP","value":240,"rating":"needs-improvement","device":"mobile","nav_type":"navigate","attribution":{"target":"#status-1234567>div.content>button.icon-button","interaction":"pointer","input_delay":12.34,"processing":180,"presentation":47.7,"load_state":"complete","ttfb":5}},
-	  {"kind":"web_vitals","service":"hosteka","ts":4000,"path_group":"event","name":"LCP","value":1800,"rating":"good","device":"mobile","nav_type":"navigate","attribution":{"target":"html>body>img.hero[src=x]","lcp_type":"resource","ttfb":300,"load_delay":100,"load_duration":900,"render_delay":-5}},
+	  {"kind":"navigation","service":"hosteka","ts":1000,"path_group":"event","device":"mobile","os":"android","browser":"chrome","protocol":"h2","dcl_ms":850.4,"load_ms":1720,"viewport":"0-639","browser_major":"142","os_major":"16","utm_source":"Mastodon","utm_medium":"social post!","utm_campaign":"winter-2026"},
+	  {"kind":"navigation","service":"hosteka","ts":2000,"path_group":"event","device":"desktop","os":"windows","browser":"firefox","protocol":"h2","dcl_ms":0,"load_ms":0,"viewport":"9999","browser_major":"9999","os_major":"x"},
+	  {"kind":"web_vitals","service":"hosteka","ts":3000,"path_group":"event","name":"INP","value":240,"rating":"needs-improvement","device":"mobile","attribution":{"target":"#status-1234567>div.content>button.icon-button","interaction":"pointer","input_delay":12.34,"processing":180,"presentation":47.7,"load_state":"complete","ttfb":5}},
+	  {"kind":"web_vitals","service":"hosteka","ts":4000,"path_group":"event","name":"LCP","value":1800,"rating":"good","device":"mobile","attribution":{"target":"html>body>img.hero[src=x]","lcp_type":"resource","ttfb":300,"load_delay":100,"load_duration":900,"render_delay":-5}},
 	  {"kind":"engagement","service":"hosteka","path_group":"event","visible_ms":25000,"total_ms":25000},
 	  {"kind":"engagement","service":"hosteka","path_group":"event","visible_ms":40000,"total_ms":65000}
 	]`)
@@ -644,6 +646,12 @@ func TestCollectNewSignalsWithFeatures(t *testing.T) {
 	if len(byTS) != 4 {
 		t.Fatalf("loki lines = %d, want 4 (engagement has none)", len(byTS))
 	}
+	// How the page was opened is not collected.
+	for ts, line := range byTS {
+		if _, ok := line["nav_type"]; ok {
+			t.Errorf("%s: loki line has nav_type", ts)
+		}
+	}
 	nav := byTS["1970-01-01T00:00:01Z"]
 	for k, want := range map[string]any{
 		"dcl_ms": 850.0, "load_ms": 1720.0, "viewport": "0-639", "browser_major": "142", "os_major": "16",
@@ -656,7 +664,7 @@ func TestCollectNewSignalsWithFeatures(t *testing.T) {
 	reload := byTS["1970-01-01T00:00:02Z"]
 	for _, k := range []string{"dcl_ms", "load_ms", "utm_source"} {
 		if _, ok := reload[k]; ok {
-			t.Errorf("reload line has %s (0 load times are left out; UTM is for fresh navigations)", k)
+			t.Errorf("reload line has %s (0 load times are left out; the beacon sends UTM only on a fresh navigation)", k)
 		}
 	}
 	inp, _ := byTS["1970-01-01T00:00:03Z"]["attribution"].(map[string]any)
@@ -685,8 +693,8 @@ func TestCollectNewSignalsIgnoredWithoutFeatures(t *testing.T) {
 	lk, lines := captureLoki(t)
 	h, mx := newFeaturesHandlerWithLoki(t, lk)
 	post(t, h, `[
-	  {"kind":"navigation","service":"handon","path_group":"web_ui","device":"mobile","nav_type":"navigate","dcl_ms":800,"load_ms":1200,"viewport":"0-639","browser_major":"142","os_major":"16","utm_source":"news"},
-	  {"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"CLS","value":0.2,"rating":"needs-improvement","device":"mobile","nav_type":"navigate","attribution":{"target":"div.banner","shift_value":0.18}},
+	  {"kind":"navigation","service":"handon","path_group":"web_ui","device":"mobile","dcl_ms":800,"load_ms":1200,"viewport":"0-639","browser_major":"142","os_major":"16","utm_source":"news"},
+	  {"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"CLS","value":0.2,"rating":"needs-improvement","device":"mobile","attribution":{"target":"div.banner","shift_value":0.18}},
 	  {"kind":"engagement","service":"handon","path_group":"web_ui","visible_ms":90000,"total_ms":90000}
 	]`)
 	for _, name := range []string{"rum_viewport_total", "rum_browser_version_total", "rum_os_version_total", "rum_engagement_seconds_total", "rum_engagement_reached_total"} {

@@ -79,9 +79,12 @@ test('beacon.js loads under a strict CSP and sends the load beacon', async ({ pa
   const events = Array.isArray(body) ? body : [body];
   const nav = events.find((e) => e.kind === 'navigation');
   // localhost は rum-config.json に無いので default_service（unknown）になる
-  expect(nav).toMatchObject({ kind: 'navigation', service: 'unknown', path_group: 'other', nav_type: 'navigate' });
-  // パスはブラウザから出さない（path_group だけ）
-  for (const e of events) expect(e).not.toHaveProperty('path');
+  expect(nav).toMatchObject({ kind: 'navigation', service: 'unknown', path_group: 'other' });
+  // パスはブラウザから出さない（path_group だけ）。ページの開き方（通常・再読み込み・戻る/進む）も出さない
+  for (const e of events) {
+    expect(e).not.toHaveProperty('path');
+    expect(e).not.toHaveProperty('nav_type');
+  }
   // 3秒の時点で load は終わっているので、ページの読み込み時間が入る（features によらない）
   expect(nav.load_ms).toBeGreaterThan(0);
   expect(nav.dcl_ms).toBeGreaterThan(0);
@@ -117,8 +120,9 @@ test('beacon.js reports SPA route changes as soft_navigation', async ({ page }) 
   await expect.poll(softNavs).toEqual(['landed', 'browser']);
 
   const soft = events.find((e) => e.kind === 'soft_navigation');
-  expect(soft).toMatchObject({ service: 'e2e', nav_type: 'soft' });
+  expect(soft).toMatchObject({ service: 'e2e' });
   expect(soft).not.toHaveProperty('path');
+  expect(soft).not.toHaveProperty('nav_type');
 });
 
 // features（サービスごとに有効にする信号）を確かめるための設定。localhost を features を持つサービスにする。
@@ -195,6 +199,23 @@ test('beacon.js sends the referrer host and login state when the service opts in
   await expect.poll(() => events.find((e) => e.kind === 'soft_navigation')).toMatchObject({ auth: 'in' });
   // 画面内の移動には外からの参照元が無い
   expect(events.find((e) => e.kind === 'soft_navigation')).not.toHaveProperty('referrer');
+});
+
+test('beacon.js leaves the referrer out on a reload', async ({ page }) => {
+  const events = collectedEvents(page);
+  await routeConfig(page, ['referrer']);
+  await routePage(page);
+  await page.goto(PAGE, { referer: 'https://mastodon.social/' });
+  const navs = () => events.filter((e) => e.kind === 'navigation');
+  await expect.poll(() => navs().length, { timeout: 10_000 }).toBe(1);
+  expect(navs()[0]).toMatchObject({ referrer: 'mastodon.social' });
+
+  // 再読み込みでも document.referrer は最初の読み込みのまま残る。同じ来訪を二度数えないよう、
+  // ビーコンは参照元を付けない（開き方そのものは送らない）
+  await page.reload();
+  await expect.poll(() => navs().length, { timeout: 15_000 }).toBe(2);
+  expect(navs()[1]).not.toHaveProperty('referrer');
+  expect(navs()[1]).not.toHaveProperty('nav_type');
 });
 
 test('beacon.js sends no opt-in signal when the service has not opted in', async ({ page }) => {
@@ -301,9 +322,9 @@ test('a GPC browser sends only page-view counts and histogram inputs with gpc_co
 
   const common = ['gpc', 'kind', 'service', 'path_group', 'device'];
   const allowed: Record<string, string[]> = {
-    navigation: [...common, 'nav_type', 'dns_ms', 'tcp_ms', 'tls_ms', 'request_ms', 'response_ms', 'transfer_size', 'protocol', 'cf_cache'],
-    web_vitals: [...common, 'nav_type', 'name', 'value', 'rating'],
-    soft_navigation: [...common, 'nav_type'],
+    navigation: [...common, 'dns_ms', 'tcp_ms', 'tls_ms', 'request_ms', 'response_ms', 'transfer_size', 'protocol', 'cf_cache'],
+    web_vitals: [...common, 'name', 'value', 'rating'],
+    soft_navigation: [...common],
   };
   for (const e of events) {
     expect(Object.keys(allowed), `kind ${e.kind}`).toContain(e.kind);

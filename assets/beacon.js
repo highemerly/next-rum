@@ -347,7 +347,9 @@
     var path_group = resolvePathGroup(cfg, service);
     var path       = location.pathname;
     var nav        = getNavEntry();
-    var navType    = (nav && nav.type) || 'navigate';
+    // A fresh navigation (not a reload or back/forward) is the only load that
+    // says where the visitor came from. Decided here; the type itself is not sent.
+    var fresh      = !nav || nav.type === 'navigate';
     var device     = getDevice();
     var os         = getOS();
     var browser    = getBrowser();
@@ -399,7 +401,6 @@
       b.name = metric.name;          // LCP/INP/CLS/FCP/TTFB
       b.value = metric.value;
       b.rating = metric.rating;      // good / needs-improvement / poor
-      b.nav_type = navType;
       if (!GPC) b.metric_id = metric.id; // Loki only; one page load, not a person
       if (on('attribution')) {
         var at = getAttribution(metric);
@@ -419,12 +420,11 @@
       var t = getNavTimings(), cf = getCFInfo();
       var ev = base(path_group);
       ev.kind = 'navigation';
-      ev.nav_type = navType;
       var keys = GPC ? GPC_NAV_FIELDS : Object.keys(t);
       for (var i = 0; i < keys.length; i++) if (keys[i] in t) ev[keys[i]] = t[keys[i]];
       if (cf.cf_cache) ev.cf_cache = cf.cf_cache;
       if (!GPC && cf.cf_colo) ev.cf_colo = cf.cf_colo;
-      if (on('referrer')) ev.referrer = getReferrerHost();
+      if (on('referrer') && fresh) ev.referrer = getReferrerHost();
       if (on('auth')) ev.auth = getAuth();
       if (on('viewport')) ev.viewport = viewport;
       if (on('versions')) {
@@ -433,7 +433,7 @@
       }
       // Campaign parameters describe the arrival, so only a fresh navigation
       // carries them (a reload keeps the URL and would count it again).
-      if (on('utm') && navType === 'navigate') {
+      if (on('utm') && fresh) {
         var utm = getUTM();
         for (var k in utm) ev[k] = utm[k];
       }
@@ -527,7 +527,6 @@
       if (engage) engage.route(pg);
       var ev = base(pg);
       ev.kind = 'soft_navigation';
-      ev.nav_type = 'soft';
       if (on('auth')) ev.auth = getAuth();
       queue.push(ev);
       // Before the load batch, ride along with it; after it, send now rather

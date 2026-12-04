@@ -35,11 +35,10 @@
         "label": "Break down by",
         "description": "Dimension for the Web Vitals breakdown row. Only labels carried by the web_vitals histograms are listed; browser / country / ASN live on the page-load counters instead (see the panel descriptions).",
         "type": "custom",
-        "query": "path_group,device,nav_type",
+        "query": "path_group,device",
         "options": [
           { "text": "path_group", "value": "path_group", "selected": true },
-          { "text": "device", "value": "device", "selected": false },
-          { "text": "nav_type", "value": "nav_type", "selected": false }
+          { "text": "device", "value": "device", "selected": false }
         ],
         "current": { "text": "path_group", "value": "path_group" }
       }
@@ -474,7 +473,7 @@
     },
     {
       "title": "LCP p75 by $breakdown",
-      "description": "Switch the dimension with the \"Break down by\" picker. browser / country / ASN are not available here: the web_vitals histograms carry only service, path_group, device, nav_type and rating, to keep their cardinality flat. Use Loki for those cuts — every beacon logs browser, country and asn alongside the value.",
+      "description": "Switch the dimension with the \"Break down by\" picker. browser / country / ASN are not available here: the web_vitals histograms carry only service, path_group, device and rating, to keep their cardinality flat. Use Loki for those cuts — every beacon logs browser, country and asn alongside the value.",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 40 },
       "fieldConfig": {
