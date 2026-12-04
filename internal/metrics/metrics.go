@@ -1,6 +1,6 @@
 // Package metrics defines the Prometheus collectors exported at /metrics and
 // scraped by VictoriaMetrics. All labels are bounded sets (service, path_group,
-// rating, device, nav_type, protocol, cf_cache status) so cardinality stays flat;
+// rating, device, nav_type (load/soft), protocol, cf_cache status) so cardinality stays flat;
 // high-cardinality detail (metric_id, cf_colo, the Web Vitals attribution) goes
 // to Loki instead.
 package metrics
@@ -68,7 +68,7 @@ type Metrics struct {
 }
 
 var (
-	wvLabels       = []string{"service", "path_group", "rating", "device", "nav_type"}
+	wvLabels       = []string{"service", "path_group", "rating", "device"}
 	navLabels      = []string{"service", "path_group", "device", "protocol"}
 	navRespLabels  = []string{"service", "path_group", "device", "protocol", "cf_cache"}
 	cfCacheLabels  = []string{"service", "path_group", "status", "protocol", "device"}
@@ -133,7 +133,7 @@ func New() *Metrics {
 		}, cfCacheLabels),
 		pageviewTotal: fac.NewCounterVec(prometheus.CounterOpts{
 			Name: "rum_pageview_total",
-			Help: "Page views by device, OS and browser (one per navigation event, and one per SPA route change with nav_type=soft)",
+			Help: "Page views by device, OS and browser (one per navigation event with nav_type=load, and one per SPA route change with nav_type=soft)",
 		}, pageviewLabels),
 		// country/asn kept in their own low-dimensional counters so their
 		// ~country and ~ASN cardinality never multiplies the other label sets.
@@ -147,7 +147,7 @@ func New() *Metrics {
 		}, asnLabels),
 		referrerTotal: fac.NewCounterVec(prometheus.CounterOpts{
 			Name: "rum_referrer_total",
-			Help: "Document loads (nav_type=navigate) by referrer: direct, internal, search or other",
+			Help: "Fresh document loads (not reloads or back/forward) by referrer: direct, internal, search or other",
 		}, referrerLabels),
 		pageviewAuthTotal: fac.NewCounterVec(prometheus.CounterOpts{
 			Name: "rum_pageview_auth_total",
@@ -196,7 +196,7 @@ func New() *Metrics {
 
 // WebVitalLabels carries the bounded label set for a Core Web Vitals observation.
 type WebVitalLabels struct {
-	Service, PathGroup, Rating, Device, NavType string
+	Service, PathGroup, Rating, Device string
 }
 
 // ObserveWebVital records one Core Web Vitals metric. Unknown metric names are
@@ -206,7 +206,7 @@ func (m *Metrics) ObserveWebVital(name string, value float64, l WebVitalLabels) 
 	if !ok {
 		return false
 	}
-	h.WithLabelValues(l.Service, l.PathGroup, l.Rating, l.Device, l.NavType).Observe(value)
+	h.WithLabelValues(l.Service, l.PathGroup, l.Rating, l.Device).Observe(value)
 	return true
 }
 

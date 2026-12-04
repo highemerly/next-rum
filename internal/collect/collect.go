@@ -37,7 +37,6 @@ type event struct {
 	Browser   string `json:"browser"`
 	Conn      string `json:"conn"`
 	TS        int64  `json:"ts"` // unix milliseconds
-	NavType   string `json:"nav_type"`
 
 	// GPC marks an event from a browser with Global Privacy Control, which
 	// sends only the fields the GPC path records. The Sec-GPC header has the
@@ -45,7 +44,11 @@ type event struct {
 	GPC bool `json:"gpc"`
 
 	// Opt-in per service (rum-config.json "features"); ignored otherwise.
-	Referrer     string       `json:"referrer"`      // host of document.referrer (navigation only)
+	// Referrer is the host of document.referrer. The beacon sends it only on a
+	// fresh navigation (not a reload or back/forward, which keep the referrer of
+	// the original load), so presence — even "" for a direct visit — means
+	// "count this arrival".
+	Referrer     *string      `json:"referrer"`
 	Auth         string       `json:"auth"`          // "in" / "out" from <html data-rum-auth>
 	Viewport     string       `json:"viewport"`      // viewport width bucket (navigation only)
 	BrowserMajor string       `json:"browser_major"` // navigation only
@@ -241,7 +244,6 @@ func (h *Handler) record(cfg *config.Config, ev event, req request) {
 	}
 
 	device := sanitizeDevice(ev.Device)
-	navType := sanitizeNavType(ev.NavType)
 	os := sanitizeOS(ev.OS)
 	browser := sanitizeBrowser(ev.Browser)
 
@@ -261,7 +263,6 @@ func (h *Handler) record(cfg *config.Config, ev event, req request) {
 			PathGroup: pathGroup,
 			Rating:    rating,
 			Device:    device,
-			NavType:   navType,
 		})
 		if !ok {
 			recorded = false
@@ -270,8 +271,7 @@ func (h *Handler) record(cfg *config.Config, ev event, req request) {
 		fields := map[string]any{
 			"service": service, "kind": "web_vitals", "metric": ev.Name,
 			"value": ev.Value, "rating": rating,
-			"path_group": pathGroup,
-			"metric_id":  ev.MetricID, "nav_type": navType,
+			"path_group": pathGroup, "metric_id": ev.MetricID,
 			"device": device, "os": os, "browser": browser, "conn": ev.Conn,
 		}
 		if has(config.FeatureAttribution) && ev.Attribution != nil {
@@ -298,7 +298,7 @@ func (h *Handler) record(cfg *config.Config, ev event, req request) {
 		h.mx.IncCFCache(service, pathGroup, cfCache, protocol, device)
 		// One navigation == one page load: carry the OS/browser/geo distribution
 		// here, each in its own counter to keep cardinality isolated.
-		h.mx.IncPageview(service, pathGroup, device, os, browser, navType)
+		h.mx.IncPageview(service, pathGroup, device, os, browser, navTypeLoad)
 		h.mx.IncCountry(service, country)
 		h.mx.IncASN(service, asn)
 		fields := map[string]any{
@@ -322,11 +322,13 @@ func (h *Handler) record(cfg *config.Config, ev event, req request) {
 		}
 		// Only a fresh navigation says where the visitor came from: a reload or
 		// back/forward keeps the referrer of the original load and would count
-		// the same arrival again.
+		// the same arrival again. The beacon tells them apart in the browser and
+		// sends the field only for a fresh one; how the page was opened is not
+		// sent.
 		// The metric gets one of four labels; the Loki line also keeps the host,
 		// which is free there and lets "other" be broken down later.
-		if has(config.FeatureReferrer) && navType == "navigate" {
-			ref, host := cfg.ResolveReferrer(service, ev.Referrer)
+		if has(config.FeatureReferrer) && ev.Referrer != nil {
+			ref, host := cfg.ResolveReferrer(service, *ev.Referrer)
 			h.mx.IncReferrer(service, pathGroup, ref)
 			fields["referrer"] = ref
 			if host != "" {
@@ -334,7 +336,7 @@ func (h *Handler) record(cfg *config.Config, ev event, req request) {
 			}
 		}
 		if has(config.FeatureAuth) {
-			h.mx.IncPageviewAuth(service, pathGroup, auth, navType)
+			h.mx.IncPageviewAuth(service, pathGroup, auth, navTypeLoad)
 			fields["auth"] = auth
 		}
 		if has(config.FeatureViewport) {
@@ -349,9 +351,9 @@ func (h *Handler) record(cfg *config.Config, ev event, req request) {
 			fields["browser_major"] = bm
 			fields["os_major"] = om
 		}
-		// Like the referrer, campaign parameters describe the arrival, so only
-		// a fresh navigation carries them.
-		if has(config.FeatureUTM) && navType == "navigate" {
+		// Like the referrer, campaign parameters describe the arrival, so the
+		// beacon sends them only on a fresh navigation.
+		if has(config.FeatureUTM) {
 			for k, v := range map[string]string{
 				"utm_source": ev.UTMSource, "utm_medium": ev.UTMMedium, "utm_campaign": ev.UTMCampaign,
 			} {
@@ -366,14 +368,13 @@ func (h *Handler) record(cfg *config.Config, ev event, req request) {
 		// A client-side route change in a SPA (history.pushState / popstate):
 		// no document load happened, so there is no Navigation Timing or cache
 		// status to record — only the screen view. Counted as a pageview with
-		// nav_type="soft" (set here, not taken from the client) so panels can
-		// tell route changes from document loads. country/asn stay per document
+		// nav_type="soft" (set here from the event kind; the client sends no
+		// nav_type) so panels can tell route changes from document loads. country/asn stay per document
 		// load, so they are not incremented again for each route change.
 		country, asn := req.geo()
 		h.mx.IncPageview(service, pathGroup, device, os, browser, navTypeSoft)
 		fields := map[string]any{
-			"service": service, "kind": "soft_navigation",
-			"path_group": pathGroup, "nav_type": navTypeSoft,
+			"service": service, "kind": "soft_navigation", "path_group": pathGroup,
 			"device": device, "os": os, "browser": browser, "conn": ev.Conn,
 			"country": country, "asn": asn,
 		}
@@ -413,7 +414,6 @@ func (h *Handler) record(cfg *config.Config, ev event, req request) {
 // browsers do not report) or parse_error.
 func (h *Handler) recordGPC(ev event, service, pathGroup string) string {
 	device := sanitizeDevice(ev.Device)
-	navType := sanitizeNavType(ev.NavType)
 	switch ev.Kind {
 	case "web_vitals":
 		if !h.mx.ObserveWebVital(ev.Name, ev.Value, metrics.WebVitalLabels{
@@ -421,7 +421,6 @@ func (h *Handler) recordGPC(ev event, service, pathGroup string) string {
 			PathGroup: pathGroup,
 			Rating:    sanitizeRating(ev.Rating),
 			Device:    device,
-			NavType:   navType,
 		}) {
 			return "parse_error"
 		}
@@ -434,7 +433,7 @@ func (h *Handler) recordGPC(ev event, service, pathGroup string) string {
 			Protocol:  sanitizeProtocol(ev.Protocol),
 			CFCache:   sanitizeCFCache(ev.CFCache),
 		}, ev.DNSMs, ev.TCPMs, ev.TLSMs, ev.RequestMs, ev.ResponseMs, ev.TransferSize)
-		h.mx.IncPageviewGPC(service, pathGroup, navType)
+		h.mx.IncPageviewGPC(service, pathGroup, navTypeLoad)
 		return "ok"
 	case "soft_navigation":
 		h.mx.IncPageviewGPC(service, pathGroup, navTypeSoft)
@@ -484,16 +483,15 @@ var deviceSet = map[string]struct{}{"mobile": {}, "desktop": {}, "tablet": {}}
 
 func sanitizeDevice(v string) string { return inSet(v, deviceSet, "unknown") }
 
-var navTypeSet = map[string]struct{}{
-	"navigate": {}, "reload": {}, "back_forward": {}, "prerender": {},
-}
-
-func sanitizeNavType(v string) string { return inSet(v, navTypeSet, "unknown") }
-
-// navTypeSoft labels a soft_navigation pageview. It is deliberately not in
-// navTypeSet: only the soft_navigation kind may produce it, so a web_vitals or
-// navigation event claiming nav_type "soft" still clamps to "unknown".
-const navTypeSoft = "soft"
+// The nav_type label of the page-view counters comes from the event kind,
+// never from the client: "load" for a document load (navigation event) and
+// "soft" for an SPA route change (soft_navigation). How the document was
+// opened (navigate / reload / back_forward) is not collected; a nav_type field
+// from an older beacon is ignored.
+const (
+	navTypeLoad = "load"
+	navTypeSoft = "soft"
+)
 
 var authSet = map[string]struct{}{"in": {}, "out": {}}
 

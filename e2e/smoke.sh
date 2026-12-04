@@ -78,15 +78,16 @@ check "OPTIONS /collect ACAO (other origin)" "" "$(header "$TMP/pre-x.h" Access-
 # beacon.js と同じ形で送る: navigator.sendBeacon に type text/plain の Blob を渡す（プリフライトを避けるため）。
 # 1回目は読み込み時のまとめ送り（navigation と、その時点で確定した TTFB・FCP の配列）、
 # 2回目はページを離れるときの送り（1件だけなら配列でなくオブジェクト）。3回目は SPA の画面遷移（soft_navigation）。
-# CF-IPCountry と HAN-CF-ASN は本番では Cloudflare が付ける。パスは送らない（path_group だけ）。
+# CF-IPCountry と HAN-CF-ASN は本番では Cloudflare が付ける。パスとページの開き方は送らない（path_group だけ）。
+# rum_pageview_total の nav_type はコレクタがイベントの種類から付ける（navigation は load、soft_navigation は soft）。
 # 最後に GPC のブラウザ（Sec-GPC: 1）からの送りを1回。hosteka は gpc_counts を有効にしていないので、全部捨てる。
 
-wv_labels="device=\"desktop\",nav_type=\"navigate\",path_group=\"$PATH_GROUP\",rating=\"good\",service=\"$SERVICE\""
+wv_labels="device=\"desktop\",path_group=\"$PATH_GROUP\",rating=\"good\",service=\"$SERVICE\""
 series=(
   "rum_collector_received_total{kind=\"navigation\",status=\"ok\"}"
   "rum_collector_received_total{kind=\"web_vitals\",status=\"ok\"}"
   "rum_collector_received_total{kind=\"soft_navigation\",status=\"ok\"}"
-  "rum_pageview_total{browser=\"chrome\",device=\"desktop\",nav_type=\"navigate\",os=\"macos\",path_group=\"$PATH_GROUP\",service=\"$SERVICE\"}"
+  "rum_pageview_total{browser=\"chrome\",device=\"desktop\",nav_type=\"load\",os=\"macos\",path_group=\"$PATH_GROUP\",service=\"$SERVICE\"}"
   "rum_pageview_total{browser=\"chrome\",device=\"desktop\",nav_type=\"soft\",os=\"macos\",path_group=\"$PATH_GROUP\",service=\"$SERVICE\"}"
   "rum_country_total{country=\"JP\",service=\"$SERVICE\"}"
   "rum_asn_total{asn=\"2516\",service=\"$SERVICE\"}"
@@ -114,18 +115,18 @@ ts=$(($(date +%s) * 1000))
 gpc_ts=$((ts + 1))
 common="\"service\":\"$SERVICE\",\"path_group\":\"$PATH_GROUP\",\"device\":\"desktop\",\"os\":\"macos\",\"browser\":\"chrome\",\"conn\":\"4g\",\"ts\":$ts"
 load_batch="[
-  {$common,\"kind\":\"navigation\",\"dns_ms\":0,\"tcp_ms\":12,\"tls_ms\":8,\"request_ms\":95,\"response_ms\":30,\"dcl_ms\":640,\"load_ms\":1210,\"transfer_size\":15360,\"encoded_size\":15060,\"decoded_size\":61440,\"protocol\":\"h2\",\"nav_type\":\"navigate\",\"cf_cache\":\"HIT\",\"cf_colo\":\"NRT\"},
-  {$common,\"kind\":\"web_vitals\",\"name\":\"TTFB\",\"value\":120.5,\"rating\":\"good\",\"metric_id\":\"v4-e2e-ttfb\",\"nav_type\":\"navigate\"},
-  {$common,\"kind\":\"web_vitals\",\"name\":\"FCP\",\"value\":800,\"rating\":\"good\",\"metric_id\":\"v4-e2e-fcp\",\"nav_type\":\"navigate\"}
+  {$common,\"kind\":\"navigation\",\"dns_ms\":0,\"tcp_ms\":12,\"tls_ms\":8,\"request_ms\":95,\"response_ms\":30,\"dcl_ms\":640,\"load_ms\":1210,\"transfer_size\":15360,\"encoded_size\":15060,\"decoded_size\":61440,\"protocol\":\"h2\",\"cf_cache\":\"HIT\",\"cf_colo\":\"NRT\"},
+  {$common,\"kind\":\"web_vitals\",\"name\":\"TTFB\",\"value\":120.5,\"rating\":\"good\",\"metric_id\":\"v4-e2e-ttfb\"},
+  {$common,\"kind\":\"web_vitals\",\"name\":\"FCP\",\"value\":800,\"rating\":\"good\",\"metric_id\":\"v4-e2e-fcp\"}
 ]"
-tail_one="{$common,\"kind\":\"web_vitals\",\"name\":\"LCP\",\"value\":1800,\"rating\":\"good\",\"metric_id\":\"v4-e2e-lcp\",\"nav_type\":\"navigate\"}"
-soft_nav="{$common,\"kind\":\"soft_navigation\",\"nav_type\":\"soft\"}"
+tail_one="{$common,\"kind\":\"web_vitals\",\"name\":\"LCP\",\"value\":1800,\"rating\":\"good\",\"metric_id\":\"v4-e2e-lcp\"}"
+soft_nav="{$common,\"kind\":\"soft_navigation\"}"
 
 # GPC のブラウザが Sec-GPC だけ付けて全部入りのビーコンを送ってきた場合（navigator.globalPrivacyControl を出さないブラウザ）
 gpc_common="${common/\"ts\":$ts/\"ts\":$gpc_ts}"
 gpc_batch="[
-  {$gpc_common,\"kind\":\"navigation\",\"dns_ms\":0,\"tcp_ms\":12,\"tls_ms\":8,\"request_ms\":95,\"response_ms\":30,\"load_ms\":1210,\"protocol\":\"h2\",\"nav_type\":\"navigate\",\"cf_cache\":\"HIT\"},
-  {$gpc_common,\"kind\":\"web_vitals\",\"name\":\"TTFB\",\"value\":120.5,\"rating\":\"good\",\"nav_type\":\"navigate\"}
+  {$gpc_common,\"kind\":\"navigation\",\"dns_ms\":0,\"tcp_ms\":12,\"tls_ms\":8,\"request_ms\":95,\"response_ms\":30,\"load_ms\":1210,\"protocol\":\"h2\",\"cf_cache\":\"HIT\"},
+  {$gpc_common,\"kind\":\"web_vitals\",\"name\":\"TTFB\",\"value\":120.5,\"rating\":\"good\"}
 ]"
 
 # post_collect <body> [追加のヘッダ]
@@ -184,10 +185,10 @@ check "Loki navigation line" \
   '{"asn":"2516","browser":"chrome","cf_cache":"HIT","cf_colo":"NRT","conn":"4g","country":"JP","dcl_ms":640,"decoded_size":61440,"device":"desktop","dns_ms":0,"encoded_size":15060,"load_ms":1210,"os":"macos","path_group":"event","protocol":"h2","request_ms":95,"response_ms":30,"tcp_ms":12,"tls_ms":8,"transfer_size":15360}' \
   "$(jq -cS '.[] | select(.line.kind == "navigation") | .line | del(.kind, .service, .ts)' "$TMP/lines.json")"
 check "Loki soft_navigation line" \
-  '{"asn":"2516","browser":"chrome","conn":"4g","country":"JP","device":"desktop","nav_type":"soft","os":"macos","path_group":"event"}' \
+  '{"asn":"2516","browser":"chrome","conn":"4g","country":"JP","device":"desktop","os":"macos","path_group":"event"}' \
   "$(jq -cS '.[] | select(.line.kind == "soft_navigation") | .line | del(.kind, .service, .ts)' "$TMP/lines.json")"
 check "Loki LCP line" \
-  '{"browser":"chrome","conn":"4g","device":"desktop","metric":"LCP","metric_id":"v4-e2e-lcp","nav_type":"navigate","os":"macos","path_group":"event","rating":"good","value":1800}' \
+  '{"browser":"chrome","conn":"4g","device":"desktop","metric":"LCP","metric_id":"v4-e2e-lcp","os":"macos","path_group":"event","rating":"good","value":1800}' \
   "$(jq -cS '.[] | select(.line.metric == "LCP") | .line | del(.kind, .service, .ts)' "$TMP/lines.json")"
 
 echo

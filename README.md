@@ -70,8 +70,10 @@ come from web-vitals as before.
 (`chrome`/`firefox`/`safari`/`edge`/`opera`/…) are kept **off the latency
 histograms** to protect their cardinality. They land in Loki and in a dedicated
 counter `rum_pageview_total{service,path_group,device,os,browser,nav_type}`
-(one increment per page load, plus one per SPA route change with
-`nav_type="soft"`) for distribution panels.
+(one increment per page load with `nav_type="load"`, plus one per SPA route
+change with `nav_type="soft"`) for distribution panels. The collector sets
+`nav_type` from the event kind; how a page was opened (navigate / reload /
+back-forward) does not leave the browser.
 
 iPadOS Safari presents itself as a Mac; the loader tells it apart by its touch
 points and reports `os="ios"`, `device="tablet"`. On iOS every browser is WebKit
@@ -122,9 +124,10 @@ feature before adding it to the ConfigMap.
 
   The Loki line carries the same label as `referrer` and the normalized host
   as `referrer_host` (omitted when there is none or it is not a host name), so
-  `other` can be broken down there. Counted for `nav_type="navigate"` only — a
+  `other` can be broken down there. Sent for a fresh navigation only — a
   reload or back/forward keeps the original referrer and would count the same
-  arrival again. Whether a referrer arrives at all is up to the linking site's
+  arrival again, so the loader leaves the field out there (it decides this in
+  the browser; the navigation type itself is not sent). Whether a referrer arrives at all is up to the linking site's
   Referrer-Policy (e.g. a `same-origin` site sends none, and apps send none), so
   `direct` also holds visitors whose source was hidden.
 - **`auth`** — the page declares the viewer's login state with
@@ -163,7 +166,7 @@ feature before adding it to the ConfigMap.
   `1024-1439` / `1440+`, in `rum_viewport_total{service,device,viewport}` and
   the Loki line.
 - **`utm`** — `utm_source` / `utm_medium` / `utm_campaign` of a fresh document
-  load (`nav_type="navigate"`), reduced to `[a-z0-9._-]` and 64 characters. Loki
+  load (not a reload or back/forward), reduced to `[a-z0-9._-]` and 64 characters. Loki
   only (free text would be unbounded as a label). No other query parameter
   leaves the browser.
 - **`engagement`** — how long each page view (a document load, then each SPA
@@ -184,9 +187,9 @@ performance histograms and the page-view count need, plus `"gpc": true`:
 
 | event | fields |
 |---|---|
-| `navigation` | service, path_group, device, nav_type, dns/tcp/tls/request/response ms, transfer_size, protocol, cf_cache |
-| `web_vitals` | service, path_group, device, nav_type, name, value, rating |
-| `soft_navigation` | service, path_group, device, nav_type |
+| `navigation` | service, path_group, device, dns/tcp/tls/request/response ms, transfer_size, protocol, cf_cache |
+| `web_vitals` | service, path_group, device, name, value, rating |
+| `soft_navigation` | service, path_group, device |
 
 No OS, browser, connection, timestamp, metric id, geo, load time or opt-in
 signal; no engagement. The collector records these into the same Web Vitals
@@ -256,7 +259,7 @@ CONFIG_PATH=assets/rum-config.json LISTEN_ADDR=:8080 go run ./cmd/rum-collector
 # In another shell:
 curl -s localhost:8080/healthz
 curl -s -X POST localhost:8080/collect -H 'Content-Type: text/plain' \
-  -d '{"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"LCP","value":2341,"rating":"good","device":"mobile","nav_type":"navigate"}'
+  -d '{"kind":"web_vitals","service":"handon","path_group":"web_ui","name":"LCP","value":2341,"rating":"good","device":"mobile"}'
 curl -s localhost:8080/metrics | grep web_vitals_lcp
 
 go test ./...
