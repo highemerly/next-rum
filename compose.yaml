@@ -36,7 +36,7 @@ services:
   # 偽の Loki（標準ライブラリだけ）。受けた push を記録し、smoke.sh が docker compose exec で取り出す
   # （ホストにポートを開けない）。
   loki:
-    image: python:3.15-alpine@sha256:f45f653bdb4fe612ace86462b88f185fbcd54d2a000bff80be87fc09e1605732
+    image: python:3.15-alpine@sha256:93eab76ffab2e66f6de1d23462282416ab6f0d99938f18d5f2d2ba4fc3845b23
     command: ["python", "-u", "/srv/server.py"]
     volumes:
       - ./e2e/fake-loki/server.py:/srv/server.py:ro
